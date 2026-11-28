@@ -1,3 +1,4 @@
+import type { AbilityId, AbilityPayload, DiscepoliExtraState } from './discepoli-types.ts';
 import type { Color } from './variant.ts';
 
 export const MAX_WS_PAYLOAD = 2048;
@@ -32,6 +33,10 @@ export interface GameView {
   rematch: { offeredBy: Color | null; nextId: string | null };
   claimInMs: number | null;
   createdAt: number;
+  /** Etichette per le azioni che non sono mosse normali (uso di un'abilità), parallelo a moves/sans. */
+  labels?: (string | null)[];
+  /** Stato delle abilità (Discepoli). Assente nelle altre varianti. */
+  extra?: DiscepoliExtraState;
 }
 
 export type Answer = 'offer' | 'accept' | 'decline';
@@ -40,6 +45,7 @@ export type ClientMessage =
   | { t: 'hello'; token?: string }
   | { t: 'join'; name: string }
   | { t: 'move'; uci: string }
+  | { t: 'ability'; id: AbilityId; payload: AbilityPayload }
   | { t: 'resign' }
   | { t: 'draw'; a: Answer }
   | { t: 'takeback'; a: Answer }

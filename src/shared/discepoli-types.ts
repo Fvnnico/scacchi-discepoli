@@ -49,3 +49,20 @@ export const initialExtraState = (): DiscepoliExtraState => ({
   },
   capturedOwn: { white: [], black: [] },
 });
+
+/**
+ * Le azioni vengono salvate come stringhe nello stesso elenco `moves` usato
+ * dalle mosse normali (compatibile con le partite salvate prima delle
+ * abilità): una mossa resta "e2e4", un'abilità diventa "ability:id:payload".
+ */
+export const encodeAbilityAction = (id: AbilityId, payload: AbilityPayload): string =>
+  `ability:${id}:${encodeURIComponent(JSON.stringify(payload))}`;
+
+export const decodeAction = (raw: string): Action => {
+  if (!raw.startsWith('ability:')) return { kind: 'move', uci: raw };
+  const rest = raw.slice('ability:'.length);
+  const sep = rest.indexOf(':');
+  const id = rest.slice(0, sep) as AbilityId;
+  const payload = JSON.parse(decodeURIComponent(rest.slice(sep + 1))) as AbilityPayload;
+  return { kind: 'ability', id, payload };
+};

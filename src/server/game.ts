@@ -1,3 +1,6 @@
+import { ABILITIES } from '../shared/abilities/index.ts';
+import { decodeAction, encodeAbilityAction } from '../shared/discepoli-types.ts';
+import type { AbilityId, AbilityPayload } from '../shared/discepoli-types.ts';
 import { automaticOutcome } from '../shared/rules.ts';
 import { getTimeControl, type TimeControl } from '../shared/timecontrols.ts';
 import type { GameResult, GameView } from '../shared/protocol.ts';
@@ -5,6 +8,8 @@ import { cleanName } from '../shared/text.ts';
 import type { Color, Position, Variant } from '../shared/variant.ts';
 import { opposite } from '../shared/variant.ts';
 import { getVariant } from '../shared/variants.ts';
+
+const ALL_ABILITY_IDS = Object.keys(ABILITIES) as AbilityId[];
 
 export const ABANDON_MS = 60_000;
 
@@ -54,6 +59,7 @@ export class Game {
   positions: Position[];
   moves: string[] = [];
   sans: string[] = [];
+  labels: (string | null)[] = [];
   seats: Record<Color, SeatInfo | null> = blank();
   clocks: Record<Color, number | null> = blank();
   /** Quando è cominciato il tempo del colore di turno; null se l'orologio è fermo. */
@@ -83,7 +89,14 @@ export class Game {
     this.createdAt = params.createdAt;
     this.updatedAt = params.createdAt;
     this.variant = variant;
-    this.positions = [variant.initial()];
+    let initial = variant.initial();
+    // Fase B: ogni giocatore ha da subito tutte le abilità implementate (nessuna scelta di 3 su 7 per ora).
+    const withChosenAbilities = initial.withChosenAbilities;
+    if (withChosenAbilities) {
+      initial = withChosenAbilities.call(initial, 'white', ALL_ABILITY_IDS);
+      initial = withChosenAbilities.call(initial, 'black', ALL_ABILITY_IDS);
+    }
+    this.positions = [initial];
     this.clocks = { white: tc.initialMs, black: tc.initialMs };
   }
 
@@ -95,12 +108,15 @@ export class Game {
       tcId: snapshot.tcId,
       createdAt: snapshot.createdAt,
     });
-    for (const uci of snapshot.moves) {
-      const played = game.positions[game.positions.length - 1]!.play(uci);
-      if (!played) throw new Error(`Mossa non valida nello storico: ${uci}`);
+    for (const raw of snapshot.moves) {
+      const current = game.positions[game.positions.length - 1]!;
+      const action = decodeAction(raw);
+      const played = action.kind === 'move' ? current.play(action.uci) : (current.playAction?.(action) ?? null);
+      if (!played) throw new Error(`Azione non valida nello storico: ${raw}`);
       game.positions.push(played.position);
-      game.moves.push(played.uci);
+      game.moves.push(action.kind === 'move' ? played.uci : raw);
       game.sans.push(played.san);
+      game.labels.push(played.label ?? null);
     }
     game.seats = { white: snapshot.seats.white, black: snapshot.seats.black };
     game.clocks = { white: snapshot.clocks.white, black: snapshot.clocks.black };
@@ -253,6 +269,31 @@ export class Game {
     this.positions.push(played.position);
     this.moves.push(played.uci);
     this.sans.push(played.san);
+    this.labels.push(played.label ?? null);
+    this.drawOffer = null;
+    this.takebackOffer = null;
+    this.updatedAt = now;
+    const outcome = automaticOutcome(played.position, this.repetitions());
+    if (outcome) this.finish(outcome);
+    else this.runningSince = now;
+    return null;
+  }
+
+  /** Usa un'abilità al posto di una mossa normale (Discepoli e varianti simili). */
+  act(color: Color, id: AbilityId, payload: AbilityPayload, now: number): ActionError | null {
+    if (this.status() !== 'playing') return 'partita_non_attiva';
+    if (this.turn !== color) return 'non_e_il_tuo_turno';
+    if (this.settle(now)) return 'partita_finita';
+    if (!this.position.playAction) return 'abilita_non_disponibile';
+    const played = this.position.playAction({ kind: 'ability', id, payload });
+    if (!played) return 'abilita_illegale';
+    const spent = this.elapsed(now);
+    const clock = this.clocks[color];
+    if (clock !== null) this.clocks[color] = Math.max(0, clock - spent) + this.tc.incrementMs;
+    this.positions.push(played.position);
+    this.moves.push(encodeAbilityAction(id, payload));
+    this.sans.push(played.san);
+    this.labels.push(played.label ?? null);
     this.drawOffer = null;
     this.takebackOffer = null;
     this.updatedAt = now;
@@ -313,6 +354,7 @@ export class Game {
     if (this.moves.length === 0) return 'annullamento_non_possibile';
     this.moves.pop();
     this.sans.pop();
+    this.labels.pop();
     this.positions.pop();
     this.drawOffer = null;
     this.runningSince = now;
@@ -359,6 +401,8 @@ export class Game {
       rematch: { offeredBy: this.rematchOfferedBy, nextId: this.rematchId },
       claimInMs: this.claimInMs(color, now),
       createdAt: this.createdAt,
+      labels: [...this.labels],
+      extra: this.position.extra,
     };
   }
 }

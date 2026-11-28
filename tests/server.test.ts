@@ -89,7 +89,13 @@ describe('server HTTP e WebSocket', () => {
     expect((await createGame(base, { name: 'Anna', color: 'white', tc: '99+99', variant: 'classic' })).status).toBe(400);
     expect((await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'boh' })).status).toBe(400);
     expect((await createGame(base, { name: '   ', color: 'white', tc: '5+3', variant: 'classic' })).status).toBe(400);
-    expect((await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'discepoli' })).status).toBe(400);
+  });
+
+  it('accetta la variante discepoli, ora disponibile', async () => {
+    const { base } = await startApp();
+    const created = await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'discepoli' });
+    expect(created.status).toBe(200);
+    expect(created.body).toMatchObject({ color: 'white' });
   });
 
   it('due giocatori giocano fino al matto e un terzo guarda', async () => {

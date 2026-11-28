@@ -1,4 +1,8 @@
+import { ROLES } from 'chessops/types';
+import type { Role } from 'chessops/types';
 import type { WebSocket } from 'ws';
+import { ABILITIES } from '../shared/abilities/index.ts';
+import type { AbilityId, AbilityPayload } from '../shared/discepoli-types.ts';
 import { MAX_WS_PAYLOAD } from '../shared/protocol.ts';
 import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
 import type { Color } from '../shared/variant.ts';
@@ -21,6 +25,32 @@ const send = (ws: WebSocket, message: ServerMessage) => {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
 };
 
+const parseAbilityPayload = (value: unknown): AbilityPayload | null => {
+  if (typeof value !== 'object' || value === null) return null;
+  const p = value as Record<string, unknown>;
+  switch (p.type) {
+    case 'none':
+      return { type: 'none' };
+    case 'square':
+      return typeof p.square === 'string' && p.square.length <= 2 ? { type: 'square', square: p.square } : null;
+    case 'squarePair':
+      return typeof p.a === 'string' && typeof p.b === 'string' && p.a.length <= 2 && p.b.length <= 2
+        ? { type: 'squarePair', a: p.a, b: p.b }
+        : null;
+    case 'file':
+      return typeof p.file === 'string' && p.file.length === 1 ? { type: 'file', file: p.file } : null;
+    case 'roleAndSquare':
+      return typeof p.role === 'string' &&
+        (ROLES as readonly string[]).includes(p.role) &&
+        typeof p.square === 'string' &&
+        p.square.length <= 2
+        ? { type: 'roleAndSquare', role: p.role as Role, square: p.square }
+        : null;
+    default:
+      return null;
+  }
+};
+
 const parse = (raw: string): ClientMessage | null => {
   let value: unknown;
   try {
@@ -38,6 +68,11 @@ const parse = (raw: string): ClientMessage | null => {
       return typeof message.name === 'string' ? { t: 'join', name: message.name.slice(0, 64) } : null;
     case 'move':
       return typeof message.uci === 'string' && message.uci.length <= 5 ? { t: 'move', uci: message.uci } : null;
+    case 'ability': {
+      if (typeof message.id !== 'string' || !Object.hasOwn(ABILITIES, message.id)) return null;
+      const payload = parseAbilityPayload(message.payload);
+      return payload ? { t: 'ability', id: message.id as AbilityId, payload } : null;
+    }
     case 'draw':
     case 'takeback':
     case 'rematch': {
@@ -182,6 +217,9 @@ export class Hub {
     switch (message.t) {
       case 'move':
         error = game.move(color, message.uci, now);
+        break;
+      case 'ability':
+        error = game.act(color, message.id, message.payload, now);
         break;
       case 'resign':
         error = game.resign(color, now);

@@ -1,3 +1,4 @@
+import { decodeAction } from './discepoli-types.ts';
 import type { Action, AbilityId, DiscepoliExtraState } from './discepoli-types.ts';
 
 export type Color = 'white' | 'black';
@@ -69,8 +70,10 @@ export interface Replay {
 export const replay = (variant: Variant, moves: readonly string[]): Replay | null => {
   const positions = [variant.initial()];
   const plays: Played[] = [];
-  for (const uci of moves) {
-    const played = positions[positions.length - 1]!.play(uci);
+  for (const raw of moves) {
+    const current = positions[positions.length - 1]!;
+    const action = decodeAction(raw);
+    const played = action.kind === 'move' ? current.play(action.uci) : (current.playAction?.(action) ?? null);
     if (!played) return null;
     plays.push(played);
     positions.push(played.position);
