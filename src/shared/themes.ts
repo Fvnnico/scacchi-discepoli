@@ -80,8 +80,8 @@ export const discepoli: Theme = {
   hidden: false,
   pieceSet: 'discepoli',
   board: {
-    light: '#d8d8e0',
-    dark: '#6b6b80',
+    light: '#ece0c8',
+    dark: '#4a3423',
     lastMove: 'rgba(120, 120, 220, 0.4)',
     check: 'rgba(235, 64, 52, 0.7)',
     selected: 'rgba(20, 85, 30, 0.5)',

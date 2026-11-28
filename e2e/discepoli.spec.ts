@@ -27,6 +27,18 @@ test('due amici giocano a Discepoli e usano due abilità diverse', async ({ brow
   await expect(paginaAnna.locator('.move-san').last()).toContainText('Comunicato in maiuscolo');
   await expect(paginaAnna.locator('.move')).toHaveCount(2);
 
+  // Nessun pezzo (re, donna e pedoni compresi) deve restare sull'immagine di default (cburnett).
+  const immaginiPezzi = await paginaAnna.locator('piece').evaluateAll((els) =>
+    els.map((el) => getComputedStyle(el).backgroundImage),
+  );
+  expect(immaginiPezzi.length).toBeGreaterThan(0);
+  for (const immagine of immaginiPezzi) expect(immagine).not.toContain('/pieces/cburnett/');
+
+  // La scacchiera deve avere case chiare e scure, non un unico colore piatto.
+  const sfondoScacchiera = await paginaAnna.locator('cg-board').first().evaluate((el) => getComputedStyle(el).backgroundImage);
+  const coloriScacchiera = new Set(sfondoScacchiera.match(/rgb\([^)]+\)/g));
+  expect(coloriScacchiera.size).toBeGreaterThanOrEqual(2);
+
   await paginaAnna.screenshot({ path: 'test-results/discepoli-screenshot.png', fullPage: true });
 
   await anna.close();
