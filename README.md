@@ -4,8 +4,13 @@ Scacchi online tra amici: uno crea la partita, manda il link, l'altro apre, scri
 
 Sito Node 24 con un server WebSocket autoritativo (le mosse le valida sempre il server) e un client Preact con
 [chessground](https://github.com/lichess-org/chessground) per la scacchiera e [chessops](https://github.com/lichess-org/chessops)
-per le regole. Al momento è disponibile la modalità **Classica**; la modalità **Discepoli** (carte potere e abilità) arriva
-nelle fasi successive.
+per le regole. Sono disponibili due modalità:
+
+- **Classica**: scacchi normali.
+- **Discepoli**: come la Classica, ma ogni giocatore ha 3 abilità assegnate automaticamente alla creazione della
+  partita (le prime 3 del registro, uguali per entrambi i colori) e può usarle una volta a testa, al posto di una
+  mossa. Il motore implementa le fasi A e B della spec (7 abilità, una per personaggio, pronte nel registro); la
+  scelta libera di quali 3 usare e le fasi successive non sono ancora implementate.
 
 ## Sviluppo in locale
 
@@ -26,6 +31,23 @@ npm run build       # build client (vite) + server (esbuild) in dist/
 npm start           # avvia la build di produzione (dist/server/main.js)
 npm run e2e         # end-to-end Playwright, sulla build di produzione
 ```
+
+**Attenzione:** i test e2e lanciano `node dist/server/main.js`, cioè la build di produzione, non il server di
+sviluppo con reload automatico. Dopo ogni modifica a client o server bisogna rilanciare `npm run build` prima di
+`npm run e2e`, altrimenti i test girano contro codice vecchio.
+
+### Modalità Discepoli — grafica dei pezzi
+
+Le SVG dei pezzi Discepoli sono in `src/client/public/pieces/discepoli/`. Tre coppie di personaggi condividono lo
+stesso ruolo scacchistico ma hanno disegni diversi: Deso/Jodus (torre), Crista/Living (alfiere), Vnder/Looping
+(cavallo). Convenzione dei nomi file (dedotta dalla casa di partenza del pezzo, non dal personaggio che gli viene
+assegnato in partita): i file con nome standard (`wR.svg`, `bB.svg`, `bN.svg`, ...) disegnano Deso/Crista/Vnder,
+usati dai pezzi che partono dalle case di donna (a/b/c); i file con suffisso `2` (`wR2.svg`, ...) disegnano
+Jodus/Living/Looping, usati dai pezzi che partono dalle case di re (f/g/h). L'identità segue il pezzo per tutta la
+partita (es. una torre che si sposta resta la "sua" torre), non la casa in cui si trova in un dato momento.
+
+I disegni di Jodus/Vnder/Living sono provvisori. Per sostituirli basta copiare i nuovi file SVG sugli stessi nomi in
+quella cartella: nessuna modifica al codice è necessaria.
 
 ## Deploy su Railway
 
