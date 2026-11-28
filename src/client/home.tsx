@@ -19,6 +19,7 @@ export const Home = () => {
   const [name, setName] = useState(getName());
   const [color, setColor] = useState<ColoreScelta>('white');
   const [tc, setTc] = useState('5+3');
+  const [variant, setVariant] = useState(VARIANTS[0]!.id);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,7 +37,7 @@ export const Home = () => {
       const response = await fetch('/api/partite', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: nome, color, tc, variant: VARIANTS[0]!.id }),
+        body: JSON.stringify({ name: nome, color, tc, variant }),
       });
       if (!response.ok) {
         setError(ERRORI.troppe_partite ?? 'Non riesco a creare la partita.');
@@ -112,14 +113,18 @@ export const Home = () => {
           <fieldset class="field">
             <legend class="label">Modalità</legend>
             <div class="modes">
-              <button type="button" class="mode is-on" aria-pressed="true" disabled>
-                <span class="mode-name">{VARIANTS[0]!.name}</span>
-                <span class="mode-note">regole normali</span>
-              </button>
-              <button type="button" class="mode is-off" disabled>
-                <span class="mode-name">{VARIANTS[1]!.name}</span>
-                <span class="mode-note">{VARIANTS[1]!.note}</span>
-              </button>
+              {VARIANTS.map((option) => (
+                <button
+                  type="button"
+                  class={variant === option.id ? 'mode is-on' : 'mode is-off'}
+                  aria-pressed={variant === option.id}
+                  disabled={!option.available}
+                  onClick={() => setVariant(option.id)}
+                >
+                  <span class="mode-name">{option.name}</span>
+                  <span class="mode-note">{option.note ?? 'regole normali'}</span>
+                </button>
+              ))}
             </div>
           </fieldset>
 

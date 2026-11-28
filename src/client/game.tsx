@@ -1,4 +1,8 @@
+import type { Role } from 'chessops/types';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { ABILITIES } from '../shared/abilities/index.ts';
+import { CHARACTERS } from '../shared/characters/index.ts';
+import type { AbilityId, AbilityPayload } from '../shared/discepoli-types.ts';
 import { makePgn } from '../shared/pgn.ts';
 import type { GameView } from '../shared/protocol.ts';
 import type { Theme } from '../shared/themes.ts';
@@ -9,9 +13,28 @@ import { getVariant } from '../shared/variants.ts';
 import { gameUrl, navigate } from './app.tsx';
 import { Board } from './board.tsx';
 import { GameSocket, type ConnectionStatus } from './net.ts';
+import { computeIdentities, pieceArtUrl } from './pieceIdentity.ts';
 import { SoundPlayer } from './sound.ts';
 import { getName, getToken, saveName, saveToken } from './storage.ts';
 import { ERRORI, formatClock, nomeColore, risultato, tempoLabel } from './texts.ts';
+
+/** Forma del bersaglio richiesto da ciascuna abilità, solo per decidere quale selettore mostrare nel pannello. */
+const ABILITY_PAYLOAD_KIND: Record<AbilityId, 'none' | 'file' | 'square' | 'squarePair' | 'roleAndSquare'> = {
+  rivolta: 'none',
+  'comunicato-in-maiuscolo': 'none',
+  'fuori-dai-piedi': 'none',
+  'purga-purga': 'file',
+  'al-patibolo': 'square',
+  'governo-fantoccio': 'squarePair',
+  ronin: 'roleAndSquare',
+};
+
+const nomeAbilita = (id: AbilityId, color: Color): string => {
+  const modulo = ABILITIES[id];
+  const personaggio = CHARACTERS[modulo.characterId];
+  const nome = personaggio?.nameByColor?.[color] ?? personaggio?.name ?? modulo.characterId;
+  return `${nome} — ${modulo.text}`;
+};
 
 const PROMOZIONI: Array<{ role: string; lettera: string; nome: string }> = [
   { role: 'queen', lettera: 'q', nome: 'Donna' },
@@ -72,6 +95,9 @@ export const GamePage = ({ id }: { id: string }) => {
   const [name, setName] = useState(getName());
   const [copied, setCopied] = useState(false);
   const [evento, setEvento] = useState<string | null>(null);
+  const [abilityId, setAbilityId] = useState<AbilityId | null>(null);
+  const [abilityFirst, setAbilityFirst] = useState<string | null>(null);
+  const [abilityRole, setAbilityRole] = useState<string | null>(null);
   const socket = useRef<GameSocket | null>(null);
   const sound = useRef(new SoundPlayer());
   const seenMoves = useRef<number | null>(null);
@@ -115,6 +141,16 @@ export const GamePage = ({ id }: { id: string }) => {
 
   const position: Position | null = gioco?.position ?? null;
   const ultima: Played | null = gioco && gioco.plays.length > 0 ? gioco.plays[gioco.plays.length - 1]! : null;
+  const pieceIdentities = useMemo(
+    () => (gioco ? computeIdentities(gioco.positions.map((p) => p.fen)) : new Map()),
+    [gioco],
+  );
+
+  useEffect(() => {
+    setAbilityId(null);
+    setAbilityFirst(null);
+    setAbilityRole(null);
+  }, [view?.moves.length]);
 
   const io = view?.you ?? null;
   const avversario = io ? opposite(io) : null;
@@ -215,6 +251,23 @@ export const GamePage = ({ id }: { id: string }) => {
     setPromotion(null);
   };
 
+  const inviaAbilita = (id: AbilityId, payload: AbilityPayload) => {
+    invia({ t: 'ability', id, payload });
+    setAbilityId(null);
+    setAbilityFirst(null);
+    setAbilityRole(null);
+  };
+
+  const avviaAbilita = (id: AbilityId) => {
+    if (ABILITY_PAYLOAD_KIND[id] === 'none') {
+      inviaAbilita(id, { type: 'none' });
+      return;
+    }
+    setAbilityId(id);
+    setAbilityFirst(null);
+    setAbilityRole(null);
+  };
+
   const orologio = (color: Color): number | null => {
     const base = view.clocks[color];
     if (base === null) return null;
@@ -311,13 +364,21 @@ export const GamePage = ({ id }: { id: string }) => {
               dests={position.dests()}
               movable={miaMossa}
               theme={theme}
+              pieceIdentities={pieceIdentities}
               onMove={scegli}
             />
             {promotion ? (
               <div class="promotion" role="dialog" aria-label="Scegli il pezzo">
                 {PROMOZIONI.map((option) => (
                   <button type="button" class="promo" onClick={() => promuovi(option.lettera)} aria-label={option.nome}>
-                    <img src={`/pieces/cburnett/${position.turn === 'white' ? 'w' : 'b'}${option.role === 'knight' ? 'N' : option.role[0]!.toUpperCase()}.svg`} alt={option.nome} />
+                    <img
+                      src={
+                        theme.pieceSet === 'discepoli'
+                          ? pieceArtUrl(position.turn, option.role, pieceIdentities, promotion.to)
+                          : `/pieces/cburnett/${position.turn === 'white' ? 'w' : 'b'}${option.role === 'knight' ? 'N' : option.role[0]!.toUpperCase()}.svg`
+                      }
+                      alt={option.nome}
+                    />
                   </button>
                 ))}
                 <button type="button" class="promo-cancel" onClick={() => setPromotion(null)}>
@@ -491,12 +552,120 @@ export const GamePage = ({ id }: { id: string }) => {
                 {view.sans.map((san, index) => (
                   <li class={`move ${index % 2 === 0 ? 'is-white' : 'is-black'}`}>
                     {index % 2 === 0 ? <span class="move-number">{(index / 2 + 1) + '.'}</span> : null}
-                    <span class="move-san">{san}</span>
+                    <span class="move-san">{view.labels?.[index] ?? san}</span>
                   </li>
                 ))}
               </ol>
             )}
           </div>
+
+          {io && inCorso && position.extra && position.abilityTargets
+            ? (() => {
+                const stato = position.extra.abilities[io];
+                const disponibili = stato.chosen.filter((aid) => !stato.used.includes(aid));
+                if (abilityId === null && disponibili.length === 0) return null;
+                return (
+                  <div class="card abilities">
+                    <div class="moves-head">
+                      <span class="label">Abilità</span>
+                    </div>
+                    {abilityId === null ? (
+                      <div class="row">
+                        {disponibili.map((aid) => (
+                          <button class="ghost-button" type="button" onClick={() => avviaAbilita(aid)}>
+                            {nomeAbilita(aid, io)}
+                          </button>
+                        ))}
+                      </div>
+                    ) : ABILITY_PAYLOAD_KIND[abilityId] === 'file' ? (
+                      <div class="row">
+                        {position.abilityTargets(abilityId).map((file) => (
+                          <button class="ghost-button" type="button" onClick={() => inviaAbilita(abilityId, { type: 'file', file })}>
+                            {file}
+                          </button>
+                        ))}
+                        <button class="ghost-button" type="button" onClick={() => setAbilityId(null)}>
+                          Annulla
+                        </button>
+                      </div>
+                    ) : ABILITY_PAYLOAD_KIND[abilityId] === 'square' ? (
+                      <div class="row">
+                        {position.abilityTargets(abilityId).map((square) => (
+                          <button class="ghost-button" type="button" onClick={() => inviaAbilita(abilityId, { type: 'square', square })}>
+                            {square}
+                          </button>
+                        ))}
+                        <button class="ghost-button" type="button" onClick={() => setAbilityId(null)}>
+                          Annulla
+                        </button>
+                      </div>
+                    ) : ABILITY_PAYLOAD_KIND[abilityId] === 'squarePair' ? (
+                      <div class="row">
+                        <p class="hint">{abilityFirst ? `Prima casa: ${abilityFirst}. Scegli la seconda.` : 'Scegli la prima casa.'}</p>
+                        {position
+                          .abilityTargets(abilityId)
+                          .filter((square) => square !== abilityFirst)
+                          .map((square) => (
+                            <button
+                              class="ghost-button"
+                              type="button"
+                              onClick={() => {
+                                if (!abilityFirst) {
+                                  setAbilityFirst(square);
+                                  return;
+                                }
+                                inviaAbilita(abilityId, { type: 'squarePair', a: abilityFirst, b: square });
+                              }}
+                            >
+                              {square}
+                            </button>
+                          ))}
+                        <button
+                          class="ghost-button"
+                          type="button"
+                          onClick={() => {
+                            setAbilityId(null);
+                            setAbilityFirst(null);
+                          }}
+                        >
+                          Annulla
+                        </button>
+                      </div>
+                    ) : (
+                      <div class="row">
+                        {abilityRole === null ? (
+                          [...new Set(position.extra.capturedOwn[io].filter((role) => role !== 'queen'))].map((role) => (
+                            <button class="ghost-button" type="button" onClick={() => setAbilityRole(role)}>
+                              {role}
+                            </button>
+                          ))
+                        ) : (
+                          position.abilityTargets(abilityId).map((square) => (
+                            <button
+                              class="ghost-button"
+                              type="button"
+                              onClick={() => inviaAbilita(abilityId, { type: 'roleAndSquare', role: abilityRole as Role, square })}
+                            >
+                              {square}
+                            </button>
+                          ))
+                        )}
+                        <button
+                          class="ghost-button"
+                          type="button"
+                          onClick={() => {
+                            setAbilityId(null);
+                            setAbilityRole(null);
+                          }}
+                        >
+                          Annulla
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()
+            : null}
 
           {io ? (
             <div class="actions">

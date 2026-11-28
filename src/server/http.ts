@@ -173,7 +173,8 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
         json(res, 400, { error: 'richiesta_non_valida' });
         return;
       }
-      const game = store.create({ createdAt: now(), variant: variant.id, theme: 'classico', tcId: tc.id });
+      const theme = variant.id === 'discepoli' ? 'discepoli' : 'classico';
+      const game = store.create({ createdAt: now(), variant: variant.id, theme, tcId: tc.id });
       const token = newToken();
       const color = game.seat(pickColor(body.color), typeof body.name === 'string' ? body.name : '', token, now());
       if (!color) {

@@ -73,12 +73,12 @@ export const classico: Theme = {
   },
 };
 
-/** Scheletro del tema dei Discepoli: contenuti segnaposto, nascosto agli utenti. */
+/** Tema dei Discepoli: set di pezzi con le tre coppie (Deso/Jodus, Crista/Living, Vnder/Looping). */
 export const discepoli: Theme = {
   id: 'discepoli',
   name: 'Discepoli',
-  hidden: true,
-  pieceSet: 'cburnett',
+  hidden: false,
+  pieceSet: 'discepoli',
   board: {
     light: '#d8d8e0',
     dark: '#6b6b80',
@@ -88,14 +88,14 @@ export const discepoli: Theme = {
   },
   sounds: classicSounds,
   phrases: {
-    start: ['[segnaposto: inizio partita]'],
-    check: ['[segnaposto: scacco]'],
-    capture: ['[segnaposto: cattura]'],
-    checkmate: ['[segnaposto: matto]'],
-    win: ['[segnaposto: vittoria]'],
-    lose: ['[segnaposto: sconfitta]'],
-    draw: ['[segnaposto: patta]'],
-    resign: ['[segnaposto: abbandono]'],
+    start: ['I Discepoli sono in campo. Buona fortuna!'],
+    check: ['Scacco!'],
+    capture: ['Presa!'],
+    checkmate: ['Scacco matto!'],
+    win: ['Hai vinto!'],
+    lose: ['Hai perso.'],
+    draw: ['Patta.'],
+    resign: ['Abbandono.'],
   },
 };
 
