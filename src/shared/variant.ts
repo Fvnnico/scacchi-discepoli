@@ -1,3 +1,5 @@
+import type { Action, AbilityId, DiscepoliExtraState } from './discepoli-types.ts';
+
 export type Color = 'white' | 'black';
 
 export const opposite = (color: Color): Color => (color === 'white' ? 'black' : 'white');
@@ -12,6 +14,8 @@ export interface Played {
   uci: string;
   san: string;
   capture: boolean;
+  /** Etichetta leggibile per le azioni che non sono una mossa normale (es. uso di un'abilità). */
+  label?: string;
 }
 
 /**
@@ -38,6 +42,16 @@ export interface Position {
   outcome(): Outcome | null;
   /** Falso se il colore non ha più modo di dare matto (serve per il tempo scaduto). */
   canWin(color: Color): boolean;
+
+  // --- membri opzionali usati solo dalle varianti con abilità (es. Discepoli) ---
+  /** Stato extra (abilità scelte/usate, pezzi propri catturati). Assente in Classica. */
+  readonly extra?: DiscepoliExtraState;
+  /** Gioca una mossa o un'abilità. Se assente, l'unica azione possibile è play(uci). */
+  playAction?(action: Action): Played | null;
+  /** Lista dei bersagli validi per un'abilità (case o file, secondo il suo payload). */
+  abilityTargets?(id: AbilityId): string[];
+  /** Restituisce una posizione con le abilità scelte da un colore fissate. */
+  withChosenAbilities?(color: Color, abilities: AbilityId[]): Position;
 }
 
 export interface Variant {

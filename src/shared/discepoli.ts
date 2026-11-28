@@ -1,0 +1,163 @@
+import type { Board } from 'chessops/board';
+import { castlingSide, Chess } from 'chessops/chess';
+import { chessgroundDests } from 'chessops/compat';
+import { makeFen, parseFen } from 'chessops/fen';
+import { makeSanAndPlay } from 'chessops/san';
+import { isNormal, ROLES } from 'chessops/types';
+import { kingCastlesTo, makeUci, parseSquare, parseUci, squareFile, squareRank } from 'chessops/util';
+import { ABILITIES } from './abilities/index.ts';
+import type { Action, AbilityId, AbilityPayload, DiscepoliExtraState } from './discepoli-types.ts';
+import { initialExtraState } from './discepoli-types.ts';
+import type { Color, Outcome, Played, Position, Variant } from './variant.ts';
+import { opposite } from './variant.ts';
+
+const cloneExtra = (extra: DiscepoliExtraState): DiscepoliExtraState => ({
+  abilities: {
+    white: { chosen: [...extra.abilities.white.chosen], used: [...extra.abilities.white.used] },
+    black: { chosen: [...extra.abilities.black.chosen], used: [...extra.abilities.black.used] },
+  },
+  capturedOwn: { white: [...extra.capturedOwn.white], black: [...extra.capturedOwn.black] },
+});
+
+/** Confronta il materiale di ciascun colore prima/dopo una mutazione e registra le catture proprie. */
+const recordCapturedOwn = (before: Board, after: Board, extra: DiscepoliExtraState): void => {
+  for (const color of ['white', 'black'] as const) {
+    for (const role of ROLES) {
+      const lost = before[color].intersect(before[role]).size() - after[color].intersect(after[role]).size();
+      for (let i = 0; i < lost; i += 1) extra.capturedOwn[color].push(role);
+    }
+  }
+};
+
+class DiscepoliPosition implements Position {
+  private readonly pos: Chess;
+  private readonly extraState: DiscepoliExtraState;
+
+  constructor(pos: Chess, extraState: DiscepoliExtraState) {
+    this.pos = pos;
+    this.extraState = extraState;
+  }
+
+  get turn(): Color {
+    return this.pos.turn;
+  }
+
+  get fen(): string {
+    return makeFen(this.pos.toSetup());
+  }
+
+  get halfmoves(): number {
+    return this.pos.halfmoves;
+  }
+
+  get isCheck(): boolean {
+    return this.pos.isCheck();
+  }
+
+  get key(): string {
+    return this.fen.split(' ').slice(0, 4).join(' ');
+  }
+
+  get extra(): DiscepoliExtraState {
+    return this.extraState;
+  }
+
+  dests(): Map<string, string[]> {
+    return chessgroundDests(this.pos);
+  }
+
+  promotes(from: string, to: string): boolean {
+    const origin = parseSquare(from);
+    const target = parseSquare(to);
+    if (origin === undefined || target === undefined) return false;
+    const rank = squareRank(target);
+    return this.pos.board.pawn.has(origin) && (rank === 0 || rank === 7);
+  }
+
+  play(uci: string): Played | null {
+    const parsed = parseUci(uci);
+    if (!parsed || !isNormal(parsed) || !this.pos.isLegal(parsed)) return null;
+    const side = castlingSide(this.pos, parsed);
+    const move = side ? { from: parsed.from, to: kingCastlesTo(this.pos.turn, side) } : parsed;
+    const isPawn = this.pos.board.pawn.has(move.from);
+    const capture =
+      (!side && this.pos.board.occupied.has(move.to)) || (isPawn && squareFile(move.from) !== squareFile(move.to));
+    const beforeBoard = this.pos.board;
+    const next = this.pos.clone();
+    const san = makeSanAndPlay(next, move);
+    const extraDraft = cloneExtra(this.extraState);
+    recordCapturedOwn(beforeBoard, next.board, extraDraft);
+    return { position: new DiscepoliPosition(next, extraDraft), uci: makeUci(move), san, capture };
+  }
+
+  playAction(action: Action): Played | null {
+    if (action.kind === 'move') return this.play(action.uci);
+    return this.applyAbility(action.id, action.payload);
+  }
+
+  abilityTargets(id: AbilityId): string[] {
+    const module = ABILITIES[id];
+    if (!module) return [];
+    const color = this.turn;
+    const state = this.extraState.abilities[color];
+    if (!state.chosen.includes(id) || state.used.includes(id)) return [];
+    return module.targets({ board: this.pos.board, extra: this.extraState, color });
+  }
+
+  withChosenAbilities(color: Color, abilities: AbilityId[]): Position {
+    const unique = [...new Set(abilities)].filter((id): id is AbilityId => id in ABILITIES).slice(0, 3);
+    const extraDraft = cloneExtra(this.extraState);
+    extraDraft.abilities[color] = { chosen: unique, used: [...extraDraft.abilities[color].used] };
+    return new DiscepoliPosition(this.pos, extraDraft);
+  }
+
+  private applyAbility(id: AbilityId, payload: AbilityPayload): Played | null {
+    const color = this.turn;
+    const state = this.extraState.abilities[color];
+    if (!state.chosen.includes(id) || state.used.includes(id)) return null;
+    const module = ABILITIES[id];
+    if (!module) return null;
+    const queryCtx = { board: this.pos.board, extra: this.extraState, color };
+    if (!module.validate(queryCtx, payload)) return null;
+
+    const setup = this.pos.toSetup();
+    const extraDraft = cloneExtra(this.extraState);
+    extraDraft.abilities[color].used.push(id);
+    const label = module.apply({ board: setup.board, extra: extraDraft, color }, payload);
+    recordCapturedOwn(this.pos.board, setup.board, extraDraft);
+
+    setup.epSquare = undefined;
+    setup.halfmoves = 0;
+    if (color === 'black') setup.fullmoves += 1;
+    setup.turn = opposite(color);
+
+    const result = Chess.fromSetup(setup);
+    if (result.isErr) return null;
+    return { position: new DiscepoliPosition(result.value, extraDraft), uci: '--', san: '--', capture: false, label };
+  }
+
+  outcome(): Outcome | null {
+    const outcome = this.pos.outcome();
+    if (!outcome) return null;
+    if (outcome.winner) return { winner: outcome.winner, reason: 'checkmate' };
+    return { winner: null, reason: this.pos.isStalemate() ? 'stalemate' : 'insufficient' };
+  }
+
+  canWin(color: Color): boolean {
+    return !this.pos.hasInsufficientMaterial(color);
+  }
+}
+
+export const discepoli: Variant = {
+  id: 'discepoli',
+  initial: () => new DiscepoliPosition(Chess.default(), initialExtraState()),
+};
+
+/** Posizione Discepoli da FEN, per test. Null se il FEN non è valido. */
+export const discepoliFromFen = (fen: string, extra?: DiscepoliExtraState): Position | null => {
+  const setup = parseFen(fen);
+  if (setup.isErr) return null;
+  const chess = Chess.fromSetup(setup.value);
+  if (chess.isErr) return null;
+  return new DiscepoliPosition(chess.value, extra ?? initialExtraState());
+};
