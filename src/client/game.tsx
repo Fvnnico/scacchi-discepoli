@@ -1,0 +1,542 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { makePgn } from '../shared/pgn.ts';
+import type { GameView } from '../shared/protocol.ts';
+import type { Theme } from '../shared/themes.ts';
+import { getTheme } from '../shared/themes.ts';
+import type { Color, Played, Position } from '../shared/variant.ts';
+import { opposite, replay } from '../shared/variant.ts';
+import { getVariant } from '../shared/variants.ts';
+import { gameUrl, navigate } from './app.tsx';
+import { Board } from './board.tsx';
+import { GameSocket, type ConnectionStatus } from './net.ts';
+import { SoundPlayer } from './sound.ts';
+import { getName, getToken, saveName, saveToken } from './storage.ts';
+import { ERRORI, formatClock, nomeColore, risultato, tempoLabel } from './texts.ts';
+
+const PROMOZIONI: Array<{ role: string; lettera: string; nome: string }> = [
+  { role: 'queen', lettera: 'q', nome: 'Donna' },
+  { role: 'rook', lettera: 'r', nome: 'Torre' },
+  { role: 'bishop', lettera: 'b', nome: 'Alfiere' },
+  { role: 'knight', lettera: 'n', nome: 'Cavallo' },
+];
+
+const scelta = <T,>(lista: readonly T[]): T | undefined => lista[Math.floor(Math.random() * lista.length)];
+
+const PUO_CONDIVIDERE = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+const copiaTesto = async (testo: string): Promise<boolean> => {
+  try {
+    await navigator.clipboard.writeText(testo);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+interface RigheProps {
+  view: GameView;
+  color: Color;
+  cloccando: number | null;
+  attivo: boolean;
+  sotto: boolean;
+}
+
+const PlayerRow = ({ view, color, cloccando, attivo, sotto }: RigheProps) => {
+  const seat = view.seats[color];
+  return (
+    <div class={`player ${attivo ? 'is-active' : ''}`}>
+      <div class="player-who">
+        <span class={`dot ${color}`} />
+        <span class="player-name">{seat?.name ?? nomeColore(color)}</span>
+        {seat && !seat.connected ? <span class="away">non connesso</span> : null}
+      </div>
+      {cloccando === null ? null : (
+        <div class={`clock ${attivo ? 'is-running' : ''} ${cloccando < 20_000 ? 'is-low' : ''}`}>
+          {formatClock(cloccando)}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const GamePage = ({ id }: { id: string }) => {
+  const [view, setView] = useState<GameView | null>(null);
+  const [status, setStatus] = useState<ConnectionStatus>('connecting');
+  const [gone, setGone] = useState(false);
+  const [receivedAt, setReceivedAt] = useState(() => Date.now());
+  const [tick, setTick] = useState(() => Date.now());
+  const [flipped, setFlipped] = useState(false);
+  const [promotion, setPromotion] = useState<{ from: string; to: string } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState(getName());
+  const [copied, setCopied] = useState(false);
+  const [evento, setEvento] = useState<string | null>(null);
+  const socket = useRef<GameSocket | null>(null);
+  const sound = useRef(new SoundPlayer());
+  const seenMoves = useRef<number | null>(null);
+  const listeMosse = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    const connection = new GameSocket(id, getToken(id), {
+      onState: (next) => {
+        setView(next);
+        setReceivedAt(Date.now());
+      },
+      onJoined: (token) => {
+        saveToken(id, token);
+        sound.current.unlock();
+      },
+      onMoveTo: (nextId, token) => {
+        saveToken(nextId, token);
+        navigate(`/partita/${nextId}`);
+      },
+      onError: (code) => setError(ERRORI[code] ?? 'Qualcosa non ha funzionato.'),
+      onStatus: setStatus,
+      onGone: () => setGone(true),
+    });
+    socket.current = connection;
+    connection.connect();
+    return () => {
+      connection.close();
+      socket.current = null;
+    };
+  }, [id]);
+
+  const theme: Theme = getTheme(view?.theme ?? 'classico');
+  const gioco = useMemo(() => {
+    if (!view) return null;
+    const variant = getVariant(view.variant);
+    if (!variant) return null;
+    const replayed = replay(variant, view.moves);
+    if (!replayed) return null;
+    return replayed;
+  }, [view]);
+
+  const position: Position | null = gioco?.position ?? null;
+  const ultima: Played | null = gioco && gioco.plays.length > 0 ? gioco.plays[gioco.plays.length - 1]! : null;
+
+  const io = view?.you ?? null;
+  const avversario = io ? opposite(io) : null;
+  const orientamento: Color = flipped ? opposite(io ?? 'white') : (io ?? 'white');
+  const inCorso = view?.status === 'playing' && position !== null;
+
+  useEffect(() => {
+    if (!view) return;
+    const count = view.moves.length;
+    const precedente = seenMoves.current;
+    seenMoves.current = count;
+    if (precedente === null || count <= precedente || !position) return;
+    const suoni = theme.sounds;
+    if (view.status === 'ended') {
+      sound.current.play(suoni.end);
+      return;
+    }
+    if (position.isCheck) {
+      sound.current.play(suoni.check);
+      setToast(scelta(theme.phrases.check) ?? 'Scacco!');
+      return;
+    }
+    if (ultima?.capture) {
+      sound.current.play(suoni.capture);
+      return;
+    }
+    sound.current.play(suoni.move);
+  }, [view?.moves.length, view?.status, position, ultima, theme]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 2_200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  useEffect(() => {
+    if (!error) return;
+    const timer = window.setTimeout(() => setError(null), 4_000);
+    return () => window.clearTimeout(timer);
+  }, [error]);
+
+  useEffect(() => {
+    if (!inCorso || view?.tc.initialMs === null) return;
+    const timer = window.setInterval(() => setTick(Date.now()), 200);
+    return () => window.clearInterval(timer);
+  }, [inCorso, view?.tc.initialMs]);
+
+  useEffect(() => {
+    const list = listeMosse.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [view?.moves.length]);
+
+  if (gone) {
+    return (
+      <div class="page">
+        <header class="topbar">
+          <span class="wordmark">Scacchi dei Discepoli</span>
+        </header>
+        <main class="centered">
+          <h1 class="lede small">Questa partita non esiste più</h1>
+          <p class="hint">Il link è sbagliato, oppure la partita è troppo vecchia e il server l’ha cancellata.</p>
+          <button class="primary" onClick={() => navigate('/')}>
+            Crea una partita nuova
+          </button>
+        </main>
+      </div>
+    );
+  }
+
+  if (!view || !position) {
+    return (
+      <div class="page">
+        <header class="topbar">
+          <span class="wordmark">Scacchi dei Discepoli</span>
+        </header>
+        <main class="centered">
+          <p class="hint">{status === 'closed' ? ERRORI.connessione : 'Carico la partita…'}</p>
+        </main>
+      </div>
+    );
+  }
+
+  const invia = (messaggio: Parameters<GameSocket['send']>[0]) => socket.current?.send(messaggio);
+  const miaMossa = inCorso && io !== null && position.turn === io && status === 'open';
+
+  const scegli = (from: string, to: string) => {
+    sound.current.unlock();
+    if (!position.promotes(from, to)) {
+      invia({ t: 'move', uci: `${from}${to}` });
+      return;
+    }
+    setPromotion({ from, to });
+  };
+
+  const promuovi = (lettera: string) => {
+    if (!promotion) return;
+    invia({ t: 'move', uci: `${promotion.from}${promotion.to}${lettera}` });
+    setPromotion(null);
+  };
+
+  const orologio = (color: Color): number | null => {
+    const base = view.clocks[color];
+    if (base === null) return null;
+    const deriva = view.running === color ? Math.max(0, tick - receivedAt) : 0;
+    return Math.max(0, base - deriva);
+  };
+
+  const claimAt = view.claimInMs === null ? null : receivedAt + view.claimInMs;
+  const puoRivendicare = claimAt !== null && tick >= claimAt;
+  const avversarioVia = io !== null && inCorso && view.seats[opposite(io)]?.connected === false;
+
+  const pgn = () =>
+    makePgn({
+      names: {
+        white: view.seats.white?.name ?? 'Bianco',
+        black: view.seats.black?.name ?? 'Nero',
+      },
+      sans: view.sans,
+      result: view.result,
+      createdAt: view.createdAt,
+      tcId: view.tc.id,
+      initialMs: view.tc.initialMs,
+      incrementMs: view.tc.incrementMs,
+    });
+
+  const condividi = async () => {
+    const url = gameUrl(id);
+    if (PUO_CONDIVIDERE) {
+      try {
+        await navigator.share({ title: 'Ti sfido a scacchi', text: 'Apri il link e scrivi il tuo nome:', url });
+        return;
+      } catch {
+        // l'utente ha annullato: si può sempre copiare
+      }
+    }
+    setCopied(await copiaTesto(url));
+  };
+
+  const risultatoFinale = risultato(view);
+  const fraseFinale = view.result
+    ? (() => {
+        const chiave = view.result.winner === null ? 'draw' : view.result.winner === io ? 'win' : 'lose';
+        return scelta(theme.phrases[chiave]);
+      })()
+    : null;
+
+  const inAttesa = view.status === 'waiting';
+  const puoEntrare = inAttesa && io === null && view.openSeat !== null;
+  const sfidante = view.seats[view.openSeat === 'white' ? 'black' : 'white'];
+
+  const entra = (event: Event) => {
+    event.preventDefault();
+    const nome = name.trim();
+    if (!nome) {
+      setError('Scrivi il tuo nome per entrare.');
+      return;
+    }
+    saveName(nome);
+    invia({ t: 'join', name: nome });
+  };
+
+  const offrePatta = view.drawOffer !== null && io !== null;
+  const pattaMia = view.drawOffer === io;
+  const offreAnnulla = view.takeback !== null && io !== null;
+  const annullaMio = view.takeback === io;
+  const rivincita = view.rematch.offeredBy;
+
+  return (
+    <div class="page game-page">
+      <header class="topbar">
+        <button class="ghost" type="button" onClick={() => navigate('/')} aria-label="Torna alla home">
+          ←
+        </button>
+        <span class="wordmark small">Scacchi dei Discepoli</span>
+        <button class="ghost" type="button" onClick={() => setFlipped((value) => !value)} aria-label="Gira la scacchiera">
+          ⇅
+        </button>
+      </header>
+
+      {status !== 'open' ? <div class="banner">{ERRORI.connessione}</div> : null}
+      {error ? <div class="banner is-error">{error}</div> : null}
+      {toast ? <div class="banner is-toast">{toast}</div> : null}
+
+      <main class="game">
+        <section class="board-area">
+          <PlayerRow view={view} color={orientamento === 'white' ? 'black' : 'white'} cloccando={orologio(orientamento === 'white' ? 'black' : 'white')} attivo={view.running === opposite(orientamento)} sotto={false} />
+          <div class="board-wrap">
+            <Board
+              fen={position.fen}
+              orientation={orientamento}
+              turn={position.turn}
+              check={position.isCheck}
+              lastMove={ultima ? [ultima.uci.slice(0, 2), ultima.uci.slice(2, 4)] : null}
+              dests={position.dests()}
+              movable={miaMossa}
+              theme={theme}
+              onMove={scegli}
+            />
+            {promotion ? (
+              <div class="promotion" role="dialog" aria-label="Scegli il pezzo">
+                {PROMOZIONI.map((option) => (
+                  <button type="button" class="promo" onClick={() => promuovi(option.lettera)} aria-label={option.nome}>
+                    <img src={`/pieces/cburnett/${position.turn === 'white' ? 'w' : 'b'}${option.role === 'knight' ? 'N' : option.role[0]!.toUpperCase()}.svg`} alt={option.nome} />
+                  </button>
+                ))}
+                <button type="button" class="promo-cancel" onClick={() => setPromotion(null)}>
+                  Annulla
+                </button>
+              </div>
+            ) : null}
+          </div>
+          <PlayerRow view={view} color={orientamento} cloccando={orologio(orientamento)} attivo={view.running === orientamento} sotto={true} />
+        </section>
+
+        <aside class="side">
+          {puoEntrare && sfidante ? (
+            <form class="card share" onSubmit={entra}>
+              <p class="challenge">{sfidante.name} ti sfida a scacchi</p>
+              <p class="hint">
+                {tempoLabel(view)} · modalità classica
+              </p>
+              <label class="field">
+                <span class="label">Il tuo nome</span>
+                <input
+                  class="input"
+                  value={name}
+                  maxLength={20}
+                  onInput={(event) => setName((event.target as HTMLInputElement).value)}
+                  placeholder="Come ti chiami"
+                  autofocus
+                />
+              </label>
+              <button class="primary" type="submit">
+                Entra nella partita
+              </button>
+            </form>
+          ) : null}
+
+          {inAttesa && io !== null ? (
+            <div class="card share">
+              <p class="card-title">Manda il link a chi vuoi sfidare</p>
+              <output class="link">{gameUrl(id)}</output>
+              <div class="row">
+                <button class="primary" type="button" onClick={condividi}>
+                  {copied ? 'Copiato' : PUO_CONDIVIDERE ? 'Condividi' : 'Copia il link'}
+                </button>
+                <button
+                  class="ghost-button"
+                  type="button"
+                  onClick={async () => setCopied(await copiaTesto(gameUrl(id)))}
+                >
+                  {copied ? 'Copiato' : 'Copia'}
+                </button>
+              </div>
+              <p class="hint">Appena entra, la partita parte da sola.</p>
+            </div>
+          ) : null}
+
+          {inAttesa && io === null && !puoEntrare ? (
+            <div class="card share">
+              <p class="hint">I due posti sono già occupati: puoi guardare la partita.</p>
+            </div>
+          ) : null}
+
+          {risultatoFinale ? (
+            <div class="card result">
+              <p class="result-title">{risultatoFinale.titolo}</p>
+              <p class="result-detail">{risultatoFinale.dettaglio}</p>
+              {fraseFinale ? <p class="hint">{fraseFinale}</p> : null}
+              <div class="row">
+                {io ? (
+                  rivincita === null ? (
+                    <button class="primary" type="button" onClick={() => invia({ t: 'rematch', a: 'offer' })}>
+                      Rivincita
+                    </button>
+                  ) : rivincita === io ? (
+                    <>
+                      <span class="hint">In attesa che accetti…</span>
+                      <button class="ghost-button" type="button" onClick={() => invia({ t: 'rematch', a: 'decline' })}>
+                        Annulla
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button class="primary" type="button" onClick={() => invia({ t: 'rematch', a: 'accept' })}>
+                        Accetta la rivincita
+                      </button>
+                      <button class="ghost-button" type="button" onClick={() => invia({ t: 'rematch', a: 'decline' })}>
+                        No
+                      </button>
+                    </>
+                  )
+                ) : null}
+              </div>
+              <div class="row">
+                <button
+                  class="ghost-button"
+                  type="button"
+                  onClick={async () => {
+                    setCopied(await copiaTesto(pgn()));
+                    setError(copied ? null : 'Copia non disponibile: scarica il PGN.');
+                  }}
+                >
+                  Copia il PGN
+                </button>
+                <a class="ghost-button" href={`data:text/plain;charset=utf-8,${encodeURIComponent(pgn())}`} download={`scacchi-${id}.pgn`}>
+                  Scarica il PGN
+                </a>
+              </div>
+            </div>
+          ) : null}
+
+          {offrePatta ? (
+            <div class="card offer">
+              <p class="hint">
+                {pattaMia ? 'Hai proposto la patta.' : `${view.seats[opposite(io!)]?.name ?? 'L’avversario'} propone la patta.`}
+              </p>
+              {pattaMia ? null : (
+                <div class="row">
+                  <button class="primary" type="button" onClick={() => invia({ t: 'draw', a: 'accept' })}>
+                    Accetta
+                  </button>
+                  <button class="ghost-button" type="button" onClick={() => invia({ t: 'draw', a: 'decline' })}>
+                    Continua a giocare
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {offreAnnulla ? (
+            <div class="card offer">
+              <p class="hint">
+                {annullaMio
+                  ? 'Hai chiesto di annullare la tua mossa.'
+                  : `${view.seats[opposite(io!)]?.name ?? 'L’avversario'} chiede di annullare la mossa.`}
+              </p>
+              {annullaMio ? null : (
+                <div class="row">
+                  <button class="primary" type="button" onClick={() => invia({ t: 'takeback', a: 'accept' })}>
+                    Va bene
+                  </button>
+                  <button class="ghost-button" type="button" onClick={() => invia({ t: 'takeback', a: 'decline' })}>
+                    No
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {avversarioVia && io ? (
+            <div class="card offer">
+              <p class="hint">
+                {view.seats[opposite(io)]?.name} non è connesso
+                {puoRivendicare ? '.' : ` da poco: la vittoria si può rivendicare tra ${Math.ceil((claimAt! - tick) / 1000)} s.`}
+              </p>
+              {puoRivendicare ? (
+                <button class="primary" type="button" onClick={() => invia({ t: 'claim' })}>
+                  Rivendica la vittoria
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div class="card moves-card">
+            <div class="moves-head">
+              <span class="label">Mosse</span>
+              <span class="hint">{tempoLabel(view)}</span>
+            </div>
+            {view.sans.length === 0 ? (
+              <p class="hint">Ancora nessuna mossa.</p>
+            ) : (
+              <ol class="moves" ref={listeMosse}>
+                {view.sans.map((san, index) => (
+                  <li class={`move ${index % 2 === 0 ? 'is-white' : 'is-black'}`}>
+                    {index % 2 === 0 ? <span class="move-number">{(index / 2 + 1) + '.'}</span> : null}
+                    <span class="move-san">{san}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+
+          {io ? (
+            <div class="actions">
+              {inCorso ? (
+                <>
+                  {view.drawOffer === null ? (
+                    <button class="ghost-button" type="button" onClick={() => invia({ t: 'draw', a: 'offer' })}>
+                      Proponi patta
+                    </button>
+                  ) : null}
+                  {view.takeback === null && position.turn !== io && view.moves.length > 0 ? (
+                    <button class="ghost-button" type="button" onClick={() => invia({ t: 'takeback', a: 'offer' })}>
+                      Annulla la mia mossa
+                    </button>
+                  ) : null}
+                  <button
+                    class="ghost-button is-danger"
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm('Vuoi abbandonare la partita?')) invia({ t: 'resign' });
+                    }}
+                  >
+                    Abbandona
+                  </button>
+                </>
+              ) : null}
+            </div>
+          ) : (
+            <p class="hint">Stai guardando la partita.</p>
+          )}
+
+          <p class={`turn-line ${miaMossa ? 'is-mine' : ''}`}>
+            {inCorso
+              ? miaMossa
+                ? 'Tocca a te'
+                : `Tocca a ${view.seats[position.turn]?.name ?? nomeColore(position.turn)}`
+              : null}
+          </p>
+        </aside>
+      </main>
+    </div>
+  );
+};

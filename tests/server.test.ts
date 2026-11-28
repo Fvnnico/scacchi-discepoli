@@ -1,0 +1,280 @@
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { createApp, type App } from '../src/server/http.ts';
+import { Store } from '../src/server/store.ts';
+import type { GameView, ServerMessage } from '../src/shared/protocol.ts';
+
+const apps: App[] = [];
+
+const startApp = async (): Promise<{ app: App; base: string; port: number }> => {
+  const store = new Store();
+  const app = createApp({ store });
+  apps.push(app);
+  const port = await app.listen(0, '127.0.0.1');
+  return { app, base: `http://127.0.0.1:${port}`, port };
+};
+
+afterEach(async () => {
+  for (const app of apps.splice(0)) await app.close();
+});
+
+interface Client {
+  ws: WebSocket;
+  send(message: unknown): void;
+  states: GameView[];
+  errors: string[];
+  joined?: { token: string; color: string };
+  moveTo?: { id: string; token: string };
+  waitFor<T>(pick: (client: Client) => T | undefined, label: string): Promise<T>;
+  close(): Promise<void>;
+}
+
+const openClient = (port: number, gameId: string): Promise<Client> =>
+  new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?game=${gameId}`);
+    const client: Client = {
+      ws,
+      send: (message) => ws.send(JSON.stringify(message)),
+      states: [],
+      errors: [],
+      waitFor: async (pick, label) => {
+        const deadline = Date.now() + 3_000;
+        for (;;) {
+          const value = pick(client);
+          if (value !== undefined) return value;
+          if (Date.now() > deadline) throw new Error(`In attesa di: ${label}`);
+          await new Promise((done) => setTimeout(done, 20));
+        }
+      },
+      close: () =>
+        new Promise((done) => {
+          if (ws.readyState === ws.CLOSED) return done();
+          ws.once('close', () => done());
+          ws.close();
+        }),
+    };
+    ws.on('message', (raw) => {
+      const message = JSON.parse(raw.toString()) as ServerMessage;
+      if (message.t === 'state') client.states.push(message.game);
+      if (message.t === 'joined') client.joined = { token: message.token, color: message.color };
+      if (message.t === 'moveTo') client.moveTo = { id: message.id, token: message.token };
+      if (message.t === 'error') client.errors.push(message.code);
+    });
+    ws.on('open', () => resolve(client));
+    ws.on('error', reject);
+  });
+
+const latestState = (client: Client): GameView | undefined => client.states[client.states.length - 1];
+
+const createGame = async (base: string, body: Record<string, unknown>) => {
+  const response = await fetch(`${base}/api/partite`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: response.status, body: (await response.json()) as Record<string, string> };
+};
+
+describe('server HTTP e WebSocket', () => {
+  it('risponde al controllo di salute', async () => {
+    const { base } = await startApp();
+    const response = await fetch(`${base}/health`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: 'ok' });
+  });
+
+  it('rifiuta richieste di partita non valide', async () => {
+    const { base } = await startApp();
+    expect((await createGame(base, { name: 'Anna', color: 'white', tc: '99+99', variant: 'classic' })).status).toBe(400);
+    expect((await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'boh' })).status).toBe(400);
+    expect((await createGame(base, { name: '   ', color: 'white', tc: '5+3', variant: 'classic' })).status).toBe(400);
+    expect((await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'discepoli' })).status).toBe(400);
+  });
+
+  it('due giocatori giocano fino al matto e un terzo guarda', async () => {
+    const { base, port } = await startApp();
+    const created = await createGame(base, { name: '  Anna  ', color: 'white', tc: '5+3', variant: 'classic' });
+    expect(created.status).toBe(200);
+    const { id, token, color } = created.body as unknown as { id: string; token: string; color: string };
+    expect(color).toBe('white');
+
+    const white = await openClient(port, id);
+    white.send({ t: 'hello', token });
+    const start = await white.waitFor(latestState, 'stato iniziale');
+    expect(start.you).toBe('white');
+    expect(start.seats.white).toEqual({ name: 'Anna', connected: true });
+    expect(start.openSeat).toBe('black');
+    expect(JSON.stringify(start)).not.toContain(token);
+
+    const black = await openClient(port, id);
+    black.send({ t: 'hello' });
+    const beforeJoin = await black.waitFor(latestState, 'stato da spettatore in attesa');
+    expect(beforeJoin.you).toBeNull();
+    expect(beforeJoin.openSeat).toBe('black');
+    black.send({ t: 'join', name: 'Bruno' });
+    const joined = await black.waitFor((client) => client.joined, 'iscrizione');
+    expect(joined.color).toBe('black');
+
+    await black.waitFor((client) => (latestState(client)?.status === 'playing' ? true : undefined), 'partita iniziata');
+    const spectator = await openClient(port, id);
+    spectator.send({ t: 'hello' });
+    await spectator.waitFor((client) => (latestState(client)?.status === 'playing' ? true : undefined), 'spettatore');
+
+    // il server non accetta mosse di chi non è in partita, né mosse illegali
+    spectator.send({ t: 'move', uci: 'e2e4' });
+    await spectator.waitFor((client) => (client.errors.length ? client.errors[0] : undefined), 'errore spettatore');
+    expect(spectator.errors[0]).toBe('non_in_partita');
+
+    black.send({ t: 'move', uci: 'e7e5' });
+    await black.waitFor((client) => (client.errors.length ? client.errors[0] : undefined), 'errore turno');
+    expect(black.errors[0]).toBe('non_e_il_tuo_turno');
+
+    white.send({ t: 'move', uci: 'e2e5' });
+    await white.waitFor((client) => (client.errors.length ? client.errors[0] : undefined), 'errore mossa illegale');
+    expect(white.errors[0]).toBe('mossa_illegale');
+
+    const moves: Array<[Client, string]> = [
+      [white, 'f2f3'],
+      [black, 'e7e5'],
+      [white, 'g2g4'],
+      [black, 'd8h4'],
+    ];
+    for (let index = 0; index < moves.length; index += 1) {
+      const [actor, uci] = moves[index]!;
+      actor.send({ t: 'move', uci });
+      await white.waitFor((client) => (latestState(client)?.moves.length === index + 1 ? true : undefined), `mossa ${uci}`);
+    }
+
+    const ended = await white.waitFor(
+      (client) => (latestState(client)?.status === 'ended' ? latestState(client) : undefined),
+      'fine partita',
+    );
+    expect(ended.result).toEqual({ winner: 'black', reason: 'checkmate' });
+    expect(ended.sans).toEqual(['f3', 'e5', 'g4', 'Qh4#']);
+    const seen = await spectator.waitFor(
+      (client) => (latestState(client)?.status === 'ended' ? latestState(client) : undefined),
+      'spettatore vede il risultato',
+    );
+    expect(seen.result).toEqual({ winner: 'black', reason: 'checkmate' });
+    expect(seen.you).toBeNull();
+
+    await white.close();
+    await black.close();
+    await spectator.close();
+  });
+
+  it('riconosce il posto di chi torna con il suo token', async () => {
+    const { base, port } = await startApp();
+    const created = await createGame(base, { name: 'Anna', color: 'black', tc: '10+0', variant: 'classic' });
+    const { id, token } = created.body as unknown as { id: string; token: string };
+
+    const first = await openClient(port, id);
+    first.send({ t: 'hello', token });
+    const state = await first.waitFor(latestState, 'primo ingresso');
+    expect(state.you).toBe('black');
+    await first.close();
+
+    const again = await openClient(port, id);
+    again.send({ t: 'hello', token });
+    const back = await again.waitFor(latestState, 'rientro');
+    expect(back.you).toBe('black');
+    expect(back.seats.black).toEqual({ name: 'Anna', connected: true });
+    await again.close();
+
+    const stranger = await openClient(port, id);
+    stranger.send({ t: 'hello', token: 'token-inventato' });
+    const asStranger = await stranger.waitFor(latestState, 'token sconosciuto');
+    expect(asStranger.you).toBeNull();
+    await stranger.close();
+  });
+
+  it('l avversario vede la disconnessione', async () => {
+    const { base, port } = await startApp();
+    const created = await createGame(base, { name: 'Anna', color: 'white', tc: '10+0', variant: 'classic' });
+    const { id, token } = created.body as unknown as { id: string; token: string };
+    const white = await openClient(port, id);
+    white.send({ t: 'hello', token });
+    await white.waitFor(latestState, 'bianco');
+    const black = await openClient(port, id);
+    black.send({ t: 'join', name: 'Bruno' });
+    await black.waitFor((client) => client.joined, 'iscrizione');
+    await white.waitFor((client) => (latestState(client)?.seats.black?.connected ? true : undefined), 'nero presente');
+    await black.close();
+    const alone = await white.waitFor(
+      (client) => (latestState(client)?.seats.black?.connected === false ? true : undefined),
+      'nero disconnesso',
+    );
+    expect(alone).toBe(true);
+    const view = latestState(white)!;
+    expect(view.claimInMs).not.toBeNull();
+    await white.close();
+  });
+
+  it('organizza la rivincita con i colori invertiti', async () => {
+    const { base, port } = await startApp();
+    const created = await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'classic' });
+    const { id, token } = created.body as unknown as { id: string; token: string };
+    const white = await openClient(port, id);
+    white.send({ t: 'hello', token });
+    await white.waitFor(latestState, 'bianco');
+    const black = await openClient(port, id);
+    black.send({ t: 'join', name: 'Bruno' });
+    const joined = await black.waitFor((client) => client.joined, 'iscrizione');
+
+    white.send({ t: 'resign' });
+    await white.waitFor((client) => (latestState(client)?.status === 'ended' ? true : undefined), 'fine partita');
+
+    white.send({ t: 'rematch', a: 'offer' });
+    const offered = await black.waitFor(
+      (client) => (latestState(client)?.rematch.offeredBy === 'white' ? latestState(client) : undefined),
+      'proposta di rivincita',
+    );
+    expect(offered.rematch.nextId).toBeTruthy();
+
+    black.send({ t: 'rematch', a: 'accept' });
+    const whiteMoved = await white.waitFor((client) => client.moveTo, 'passaggio del bianco');
+    const blackMoved = await black.waitFor((client) => client.moveTo, 'passaggio del nero');
+    expect(whiteMoved.id).toBe(blackMoved.id);
+
+    const nextWhite = await openClient(port, whiteMoved.id);
+    nextWhite.send({ t: 'hello', token: whiteMoved.token });
+    const whiteSeat = await nextWhite.waitFor(latestState, 'nuova partita, bianco');
+    expect(whiteSeat.you).toBe('black');
+    expect(whiteSeat.seats.black?.name).toBe('Anna');
+    expect(whiteSeat.seats.white?.name).toBe('Bruno');
+    expect(joined.token).not.toBe(blackMoved.token);
+
+    await white.close();
+    await black.close();
+    await nextWhite.close();
+  });
+
+  it('chiude la connessione se il messaggio è troppo grande', async () => {
+    const { base, port } = await startApp();
+    const created = await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'classic' });
+    const { id } = created.body as unknown as { id: string };
+    const client = await openClient(port, id);
+    const closed = new Promise<number>((done) => client.ws.once('close', (code) => done(code)));
+    client.ws.send('x'.repeat(8_192));
+    expect(await closed).toBeGreaterThan(0);
+  });
+
+  it('chiude la connessione a una partita inesistente', async () => {
+    const { port } = await startApp();
+    const client = await openClient(port, 'inesistente');
+    const code = await new Promise<number>((done) => client.ws.once('close', (value) => done(value)));
+    expect(code).toBe(4004);
+  });
+
+  it('serve la pagina con le anteprime Open Graph', async () => {
+    const { base } = await startApp();
+    const created = await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'classic' });
+    const { id } = created.body as unknown as { id: string };
+    const response = await fetch(`${base}/partita/${id}`);
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('Anna ti sfida a scacchi');
+    expect(html).toContain(`/partita/${id}`);
+  });
+});

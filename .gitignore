@@ -1,0 +1,12 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+blob-report/
+*.local
+
+# dati di partite salvate in locale
+/data/
+
+npm-debug.log*
+.DS_Store
