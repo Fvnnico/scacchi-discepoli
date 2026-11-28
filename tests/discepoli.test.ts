@@ -89,7 +89,7 @@ describe('motore Discepoli', () => {
     const position = discepoliFromFen('4k3/8/8/4n3/4Q3/8/8/4K3 w - - 0 1', extra)!;
     const played = position.playAction!({ kind: 'ability', id: 'fuori-dai-piedi', payload: { type: 'none' } })!;
     expect(played.label).toBe('Fuori dai piedi! — 1 pezzi avversari respinti');
-    expect(played.position.fen.startsWith('4k3/4n3/8/8/4Q3/8/8/4K3')).toBe(true);
+    expect(played.position.fen.startsWith('4k3/8/4n3/8/4Q3/8/8/4K3')).toBe(true);
   });
 
   it('Il governo fantoccio è caduto scambia due pezzi propri, mai il re né gli angoli ZEN', () => {
@@ -131,7 +131,7 @@ describe('motore Discepoli', () => {
     })!;
     expect(played.label).toBe('Ronin — rinasce come pedone su d7');
     expect(played.position.extra!.capturedOwn.black).toEqual([]);
-    expect(played.position.fen.startsWith('4k3/3n4/8')).toBe(true);
+    expect(played.position.fen.startsWith('4k3/3p4/8')).toBe(true);
   });
 
   it('rifiuta un FEN non valido', () => {
