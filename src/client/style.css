@@ -416,6 +416,27 @@ legend.label {
 .cg-wrap piece.queen.black { background-image: url('/pieces/cburnett/bQ.svg'); }
 .cg-wrap piece.king.black { background-image: url('/pieces/cburnett/bK.svg'); }
 
+/*
+ * Tema Discepoli: stesso meccanismo, set di immagini diverso. Re, donna e
+ * pedone non hanno coppie (nessuna ambiguità), quindi bastano queste regole;
+ * per torre/alfiere/cavallo la classe CSS non sa quale dei due personaggi
+ * della coppia è su una casa, quindi qui mettiamo l'arte "standard" come
+ * base e board.tsx la sovrascrive via stile inline per i pezzi "variante"
+ * (Jodus/Living/Looping), tracciati per casa di partenza.
+ */
+.theme-discepoli .cg-wrap piece.pawn.white { background-image: url('/pieces/discepoli/wP.svg'); }
+.theme-discepoli .cg-wrap piece.knight.white { background-image: url('/pieces/discepoli/wN.svg'); }
+.theme-discepoli .cg-wrap piece.bishop.white { background-image: url('/pieces/discepoli/wB.svg'); }
+.theme-discepoli .cg-wrap piece.rook.white { background-image: url('/pieces/discepoli/wR.svg'); }
+.theme-discepoli .cg-wrap piece.queen.white { background-image: url('/pieces/discepoli/wQ.svg'); }
+.theme-discepoli .cg-wrap piece.king.white { background-image: url('/pieces/discepoli/wK.svg'); }
+.theme-discepoli .cg-wrap piece.pawn.black { background-image: url('/pieces/discepoli/bP.svg'); }
+.theme-discepoli .cg-wrap piece.knight.black { background-image: url('/pieces/discepoli/bN.svg'); }
+.theme-discepoli .cg-wrap piece.bishop.black { background-image: url('/pieces/discepoli/bB.svg'); }
+.theme-discepoli .cg-wrap piece.rook.black { background-image: url('/pieces/discepoli/bR.svg'); }
+.theme-discepoli .cg-wrap piece.queen.black { background-image: url('/pieces/discepoli/bQ.svg'); }
+.theme-discepoli .cg-wrap piece.king.black { background-image: url('/pieces/discepoli/bK.svg'); }
+
 .player {
   display: flex;
   align-items: center;

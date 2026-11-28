@@ -66,9 +66,16 @@ export interface Replay {
   position: Position;
 }
 
-/** Rigioca una lista di mosse dalla posizione iniziale; null se una mossa è illegale. */
-export const replay = (variant: Variant, moves: readonly string[]): Replay | null => {
-  const positions = [variant.initial()];
+/**
+ * Rigioca una lista di mosse dalla posizione iniziale; null se una mossa è illegale.
+ * `seed` corregge la posizione iniziale prima di rigiocare (es. le abilità scelte
+ * da ciascun colore, assegnate dal server alla creazione della partita e non
+ * codificate come mosse: senza seed() il replay non le "vedrebbe" e rifiuterebbe
+ * ogni azione di abilità già fin dal primo tentativo).
+ */
+export const replay = (variant: Variant, moves: readonly string[], seed?: (initial: Position) => Position): Replay | null => {
+  const start = seed ? seed(variant.initial()) : variant.initial();
+  const positions = [start];
   const plays: Played[] = [];
   for (const raw of moves) {
     const current = positions[positions.length - 1]!;

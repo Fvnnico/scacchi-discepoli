@@ -134,7 +134,13 @@ export const GamePage = ({ id }: { id: string }) => {
     if (!view) return null;
     const variant = getVariant(view.variant);
     if (!variant) return null;
-    const replayed = replay(variant, view.moves);
+    const extra = view.extra;
+    const replayed = replay(variant, view.moves, (initial) => {
+      if (!extra || !initial.withChosenAbilities) return initial;
+      const withChosenAbilities = initial.withChosenAbilities;
+      const white = withChosenAbilities.call(initial, 'white', extra.abilities.white.chosen);
+      return withChosenAbilities.call(white, 'black', extra.abilities.black.chosen);
+    });
     if (!replayed) return null;
     return replayed;
   }, [view]);
@@ -559,7 +565,7 @@ export const GamePage = ({ id }: { id: string }) => {
             )}
           </div>
 
-          {io && inCorso && position.extra && position.abilityTargets
+          {miaMossa && io && position.extra && position.abilityTargets
             ? (() => {
                 const stato = position.extra.abilities[io];
                 const disponibili = stato.chosen.filter((aid) => !stato.used.includes(aid));

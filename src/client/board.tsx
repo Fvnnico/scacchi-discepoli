@@ -89,6 +89,10 @@ export const Board = (props: BoardProps) => {
   }, [props.fen, props.theme, props.pieceIdentities, props.orientation]);
 
   return (
-    <div class="board" ref={host} style={{ '--board-light': props.theme.board.light, '--board-dark': props.theme.board.dark } as Record<string, string>} />
+    <div
+      class={`board theme-${props.theme.pieceSet}`}
+      ref={host}
+      style={{ '--board-light': props.theme.board.light, '--board-dark': props.theme.board.dark } as Record<string, string>}
+    />
   );
 };

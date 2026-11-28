@@ -1,0 +1,34 @@
+import { expect, test } from '@playwright/test';
+import { creaPartita, entraInPartita } from './helpers.ts';
+
+test('due amici giocano a Discepoli e usano due abilità diverse', async ({ browser }) => {
+  const anna = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const bruno = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const paginaAnna = await anna.newPage();
+  const paginaBruno = await bruno.newPage();
+
+  const link = await creaPartita(paginaAnna, 'Anna', '5+3', 'Discepoli');
+  await entraInPartita(paginaBruno, link, 'Bruno');
+  await expect(paginaAnna.locator('.turn-line')).toContainText('Tocca a te');
+
+  // Anna (bianco) usa Rivolta: tutti i pedoni avanzano di una casa, nessun bersaglio da scegliere.
+  const abilitaAnna = paginaAnna.locator('.card.abilities');
+  await expect(abilitaAnna).toBeVisible();
+  await abilitaAnna.getByRole('button', { name: 'Discepolo', exact: false }).click();
+  await expect(paginaAnna.locator('.move-san').last()).toContainText('Rivolta');
+  await expect(paginaBruno.locator('.move-san').last()).toContainText('Rivolta');
+  await expect(paginaBruno.locator('.turn-line')).toContainText('Tocca a te');
+
+  // Bruno (nero) usa Comunicato in maiuscolo: i pedoni bianchi retrocedono di una casa, nessun bersaglio da scegliere.
+  const abilitaBruno = paginaBruno.locator('.card.abilities');
+  await expect(abilitaBruno).toBeVisible();
+  await abilitaBruno.getByRole('button', { name: 'Crista', exact: false }).click();
+  await expect(paginaBruno.locator('.move-san').last()).toContainText('Comunicato in maiuscolo');
+  await expect(paginaAnna.locator('.move-san').last()).toContainText('Comunicato in maiuscolo');
+  await expect(paginaAnna.locator('.move')).toHaveCount(2);
+
+  await paginaAnna.screenshot({ path: 'test-results/discepoli-screenshot.png', fullPage: true });
+
+  await anna.close();
+  await bruno.close();
+});

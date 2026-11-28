@@ -37,10 +37,11 @@ export const playMove = async (page: Page, from: string, to: string, moves: numb
   await expect(page.locator('.move')).toHaveCount(moves);
 };
 
-export const creaPartita = async (page: Page, nome: string, tempo = '5+3'): Promise<string> => {
+export const creaPartita = async (page: Page, nome: string, tempo = '5+3', modo?: string): Promise<string> => {
   await page.goto('/');
   await page.getByPlaceholder('Come ti chiami').fill(nome);
   await page.getByRole('button', { name: tempo, exact: true }).click();
+  if (modo) await page.getByRole('button', { name: modo, exact: false }).click();
   await page.getByRole('button', { name: 'Crea partita' }).click();
   await expect(page).toHaveURL(/\/partita\/[23456789a-z]{9}$/);
   const link = page.locator('output.link');
