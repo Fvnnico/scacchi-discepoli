@@ -3,7 +3,7 @@ import { decodeAction, encodeAbilityAction } from '../shared/discepoli-types.ts'
 import type { AbilityId, AbilityPayload } from '../shared/discepoli-types.ts';
 import { automaticOutcome } from '../shared/rules.ts';
 import { getTimeControl, type TimeControl } from '../shared/timecontrols.ts';
-import type { GameResult, GameView, LobbyRoom, Visibility } from '../shared/protocol.ts';
+import type { DiscepoliExtraView, GameResult, GameView, LobbyRoom, PlayerAbilityView, Visibility } from '../shared/protocol.ts';
 import { cleanName } from '../shared/text.ts';
 import type { Color, Position, Variant } from '../shared/variant.ts';
 import { opposite } from '../shared/variant.ts';
@@ -12,6 +12,12 @@ import { getVariant } from '../shared/variants.ts';
 const ALL_ABILITY_IDS = Object.keys(ABILITIES) as AbilityId[];
 
 export const ABANDON_MS = 60_000;
+
+/** Bozza delle abilità: alternata 1-2-2-1 (il bianco sceglie per primo), 3 scelte ciascuno su 9. */
+const DRAFT_ORDER: Color[] = ['white', 'black', 'black', 'white', 'white', 'black'];
+export const DRAFT_PICK_MS = 30_000;
+/** Per i test e2e: completa la bozza all'istante con scelte deterministiche, senza interfaccia. */
+const AUTO_DRAFT = process.env.DISCEPOLI_AUTO_DRAFT === '1';
 
 export interface SeatInfo {
   name: string;
@@ -41,6 +47,11 @@ export interface GameSnapshot {
   rematchOfferedBy: Color | null;
   rematchId: string | null;
   rematchToken?: string | null;
+  draftChosen: Record<Color, AbilityId[]>;
+  draftIndex: number;
+  draftDeadline: number | null;
+  /** Carta pescata per scacco ad ogni semimossa (null se quella mossa non ha dato scacco), parallelo a moves. */
+  draws: (AbilityId | null)[];
 }
 
 export type ActionError = string;
@@ -62,6 +73,8 @@ export class Game {
   moves: string[] = [];
   sans: string[] = [];
   labels: (string | null)[] = [];
+  /** Carta pescata per scacco ad ogni semimossa (null se nessuna), parallelo a moves/sans/labels. */
+  draws: (AbilityId | null)[] = [];
   seats: Record<Color, SeatInfo | null> = blank();
   clocks: Record<Color, number | null> = blank();
   /** Quando è cominciato il tempo del colore di turno; null se l'orologio è fermo. */
@@ -73,12 +86,28 @@ export class Game {
   rematchId: string | null = null;
   rematchToken: string | null = null;
 
+  readonly needsDraft: boolean;
+  draftChosen: Record<Color, AbilityId[]> = { white: [], black: [] };
+  draftIndex = 0;
+  draftDeadline: number | null = null;
+
   readonly presence: Record<Color, Presence> = {
     white: { connections: 0, disconnectedAt: null },
     black: { connections: 0, disconnectedAt: null },
   };
 
-  constructor(params: { id: string; variantId: string; theme: string; tcId: string; visibility: Visibility; createdAt: number }) {
+  /** Generatore casuale per le pescate su scacco; iniettabile nei test, altrimenti Math.random. */
+  private readonly rng: () => number;
+
+  constructor(params: {
+    id: string;
+    variantId: string;
+    theme: string;
+    tcId: string;
+    visibility?: Visibility;
+    createdAt: number;
+    rng?: () => number;
+  }) {
     const variant = getVariant(params.variantId);
     const tc = getTimeControl(params.tcId);
     if (!variant) throw new Error(`Variante sconosciuta: ${params.variantId}`);
@@ -87,18 +116,14 @@ export class Game {
     this.variantId = variant.id;
     this.theme = params.theme;
     this.tcId = tc.id;
-    this.visibility = params.visibility;
+    this.visibility = params.visibility ?? (variant.id === 'discepoli' ? 'public' : 'private');
     this.tc = tc;
     this.createdAt = params.createdAt;
     this.updatedAt = params.createdAt;
     this.variant = variant;
-    let initial = variant.initial();
-    // Fase B: ogni giocatore ha da subito tutte le abilità implementate (nessuna scelta di 3 su 7 per ora).
-    const withChosenAbilities = initial.withChosenAbilities;
-    if (withChosenAbilities) {
-      initial = withChosenAbilities.call(initial, 'white', ALL_ABILITY_IDS);
-      initial = withChosenAbilities.call(initial, 'black', ALL_ABILITY_IDS);
-    }
+    this.rng = params.rng ?? Math.random;
+    const initial = variant.initial();
+    this.needsDraft = typeof initial.withChosenAbilities === 'function';
     this.positions = [initial];
     this.clocks = { white: tc.initialMs, black: tc.initialMs };
   }
@@ -113,15 +138,27 @@ export class Game {
       visibility: snapshot.visibility ?? (snapshot.variant === 'discepoli' ? 'public' : 'private'),
       createdAt: snapshot.createdAt,
     });
-    for (const raw of snapshot.moves) {
+    game.draftChosen = { white: [...snapshot.draftChosen.white], black: [...snapshot.draftChosen.black] };
+    game.draftIndex = snapshot.draftIndex;
+    game.draftDeadline = snapshot.draftDeadline;
+    if (game.draftDone()) game.applyDraftChoices();
+    const draws = snapshot.draws ?? [];
+    for (let i = 0; i < snapshot.moves.length; i += 1) {
+      const raw = snapshot.moves[i]!;
       const current = game.positions[game.positions.length - 1]!;
+      const actingColor = current.turn;
       const action = decodeAction(raw);
       const played = action.kind === 'move' ? current.play(action.uci) : (current.playAction?.(action) ?? null);
       if (!played) throw new Error(`Azione non valida nello storico: ${raw}`);
-      game.positions.push(played.position);
+      // Le pescate reali (decise dalla rng al momento del gioco) sono riapplicate qui
+      // tali e quali, senza richiamare la rng: evita ogni dubbio sull'ordine delle chiamate.
+      const drawn = draws[i] ?? null;
+      const resultPosition = drawn && played.position.drawCard ? (played.position.drawCard(actingColor, drawn) ?? played.position) : played.position;
+      game.positions.push(resultPosition);
       game.moves.push(action.kind === 'move' ? played.uci : raw);
       game.sans.push(played.san);
       game.labels.push(played.label ?? null);
+      game.draws.push(drawn);
     }
     game.seats = { white: snapshot.seats.white, black: snapshot.seats.black };
     game.clocks = { white: snapshot.clocks.white, black: snapshot.clocks.black };
@@ -156,6 +193,10 @@ export class Game {
       rematchOfferedBy: this.rematchOfferedBy,
       rematchId: this.rematchId,
       rematchToken: this.rematchToken,
+      draftChosen: { white: [...this.draftChosen.white], black: [...this.draftChosen.black] },
+      draftIndex: this.draftIndex,
+      draftDeadline: this.draftDeadline,
+      draws: [...this.draws],
     };
   }
 
@@ -167,9 +208,14 @@ export class Game {
     return this.position.turn;
   }
 
-  status(): 'waiting' | 'playing' | 'ended' {
+  status(): 'waiting' | 'draft' | 'playing' | 'ended' {
     if (this.result) return 'ended';
-    return this.seats.white && this.seats.black ? 'playing' : 'waiting';
+    if (!this.seats.white || !this.seats.black) return 'waiting';
+    return this.draftDone() ? 'playing' : 'draft';
+  }
+
+  private draftDone(): boolean {
+    return !this.needsDraft || this.draftIndex >= DRAFT_ORDER.length;
   }
 
   openSeat(): Color | null {
@@ -245,6 +291,70 @@ export class Game {
     if (this.status() === 'playing' && this.tc.initialMs !== null) this.runningSince = now;
   }
 
+  // --- bozza delle abilità (Discepoli): alternata 1-2-2-1, bianco sceglie per primo ---
+
+  private startDraftIfReady(now: number): void {
+    if (!this.needsDraft || !this.seats.white || !this.seats.black) return;
+    if (this.draftIndex > 0 || this.draftDeadline !== null) return;
+    if (AUTO_DRAFT) {
+      while (this.draftIndex < DRAFT_ORDER.length) this.commitDraftPick(this.draftAvailable()[0]!, now);
+      return;
+    }
+    this.draftDeadline = now + DRAFT_PICK_MS;
+  }
+
+  draftAvailable(): AbilityId[] {
+    const taken = new Set<AbilityId>([...this.draftChosen.white, ...this.draftChosen.black]);
+    return ALL_ABILITY_IDS.filter((id) => !taken.has(id));
+  }
+
+  private commitDraftPick(id: AbilityId, now: number): void {
+    const color = DRAFT_ORDER[this.draftIndex]!;
+    this.draftChosen[color].push(id);
+    this.draftIndex += 1;
+    if (this.draftIndex >= DRAFT_ORDER.length) {
+      this.draftDeadline = null;
+      this.finishDraft(now);
+    } else {
+      this.draftDeadline = now + DRAFT_PICK_MS;
+    }
+  }
+
+  private applyDraftChoices(): void {
+    const withChosenAbilities = this.positions[0]!.withChosenAbilities;
+    if (!withChosenAbilities) return;
+    let initial = this.positions[0]!;
+    initial = withChosenAbilities.call(initial, 'white', this.draftChosen.white);
+    initial = withChosenAbilities.call(initial, 'black', this.draftChosen.black);
+    this.positions[0] = initial;
+  }
+
+  private finishDraft(now: number): void {
+    this.applyDraftChoices();
+    this.startClockIfReady(now);
+  }
+
+  draftPick(color: Color, id: AbilityId, now: number): ActionError | null {
+    this.settleDraft(now);
+    if (this.status() !== 'draft') return 'bozza_non_attiva';
+    if (DRAFT_ORDER[this.draftIndex] !== color) return 'non_e_il_tuo_turno';
+    if (!this.draftAvailable().includes(id)) return 'abilita_non_disponibile';
+    this.commitDraftPick(id, now);
+    this.updatedAt = now;
+    return null;
+  }
+
+  /** Scade il turno di scelta e pesca a caso se serve. Vero se ha appena agito. */
+  settleDraft(now: number): boolean {
+    if (this.status() !== 'draft') return false;
+    if (this.draftDeadline === null || now < this.draftDeadline) return false;
+    const pool = this.draftAvailable();
+    const pick = pool[Math.floor(Math.random() * pool.length)]!;
+    this.commitDraftPick(pick, now);
+    this.updatedAt = now;
+    return true;
+  }
+
   // --- azioni ---
 
   join(name: string, token: string, now: number): Color | null {
@@ -259,6 +369,7 @@ export class Game {
     if (!clean || this.seats[color]) return null;
     this.seats[color] = { name: clean, token };
     this.updatedAt = now;
+    this.startDraftIfReady(now);
     this.startClockIfReady(now);
     return color;
   }
@@ -272,14 +383,16 @@ export class Game {
     const spent = this.elapsed(now);
     const clock = this.clocks[color];
     if (clock !== null) this.clocks[color] = Math.max(0, clock - spent) + this.tc.incrementMs;
-    this.positions.push(played.position);
+    const { position: resultPosition, drawn } = this.applyCheckDraw(played.position, color);
+    this.positions.push(resultPosition);
     this.moves.push(played.uci);
     this.sans.push(played.san);
     this.labels.push(played.label ?? null);
+    this.draws.push(drawn);
     this.drawOffer = null;
     this.takebackOffer = null;
     this.updatedAt = now;
-    const outcome = automaticOutcome(played.position, this.repetitions());
+    const outcome = automaticOutcome(resultPosition, this.repetitions());
     if (outcome) this.finish(outcome);
     else this.runningSince = now;
     return null;
@@ -296,17 +409,32 @@ export class Game {
     const spent = this.elapsed(now);
     const clock = this.clocks[color];
     if (clock !== null) this.clocks[color] = Math.max(0, clock - spent) + this.tc.incrementMs;
-    this.positions.push(played.position);
+    const { position: resultPosition, drawn } = this.applyCheckDraw(played.position, color);
+    this.positions.push(resultPosition);
     this.moves.push(encodeAbilityAction(id, payload));
     this.sans.push(played.san);
     this.labels.push(played.label ?? null);
+    this.draws.push(drawn);
     this.drawOffer = null;
     this.takebackOffer = null;
     this.updatedAt = now;
-    const outcome = automaticOutcome(played.position, this.repetitions());
+    const outcome = automaticOutcome(resultPosition, this.repetitions());
     if (outcome) this.finish(outcome);
     else this.runningSince = now;
     return null;
+  }
+
+  /**
+   * Chi ha appena mosso pesca una carta abilità a caso dal mazzo dei 9 se ha
+   * messo l'avversario sotto scacco (anche con un'abilità; lo scacco doppio
+   * conta comunque come un solo scacco), finché non ha esaurito le pescate.
+   */
+  private applyCheckDraw(position: Position, color: Color): { position: Position; drawn: AbilityId | null } {
+    if (!position.isCheck || !position.drawCard) return { position, drawn: null };
+    const id = ALL_ABILITY_IDS[Math.floor(this.rng() * ALL_ABILITY_IDS.length)]!;
+    const next = position.drawCard(color, id);
+    if (!next) return { position, drawn: null };
+    return { position: next, drawn: id };
   }
 
   private repetitions(): number {
@@ -361,6 +489,7 @@ export class Game {
     this.moves.pop();
     this.sans.pop();
     this.labels.pop();
+    this.draws.pop();
     this.positions.pop();
     this.drawOffer = null;
     this.runningSince = now;
@@ -385,7 +514,7 @@ export class Game {
     return since === null ? null : Math.max(0, ABANDON_MS - (now - since));
   }
 
-  /** Riga per la lobby pubblica: va chiamato solo su partite pubbliche con stato 'waiting' o 'playing'. */
+  /** Riga per la lobby pubblica: va chiamato solo su partite pubbliche non ancora finite. */
   lobbyRoom(): LobbyRoom {
     const status = this.status();
     if (status === 'ended') throw new Error('lobbyRoom: partita finita, non va mostrata in lobby');
@@ -394,7 +523,7 @@ export class Game {
       variant: this.variantId,
       theme: this.theme,
       tc: { id: this.tc.id, initialMs: this.tc.initialMs, incrementMs: this.tc.incrementMs },
-      status,
+      status: status === 'waiting' ? 'waiting' : 'playing',
       names: (['white', 'black'] as const).map((color) => this.seats[color]?.name).filter((name): name is string => !!name),
       plyCount: this.moves.length,
       createdAt: this.createdAt,
@@ -402,23 +531,46 @@ export class Game {
     };
   }
 
+  /**
+   * Redige lo stato abilità per chi guarda: `chosen`, `handCount` e `drawsUsed`
+   * sono pubblici, ma le carte in mano e l'ultima pescata di un colore si
+   * vedono solo nella vista di quel colore stesso (mai dall'avversario o da
+   * uno spettatore).
+   */
+  private extraViewFor(viewer: Color | null): DiscepoliExtraView | undefined {
+    const extra = this.position.extra;
+    if (!extra) return undefined;
+    const build = (side: Color): PlayerAbilityView => {
+      const state = extra.abilities[side];
+      const owner = viewer === side;
+      return {
+        chosen: [...state.chosen],
+        handCount: state.hand.length,
+        drawsUsed: state.drawsUsed,
+        ...(owner ? { hand: [...state.hand], lastDrawn: state.lastDrawn } : {}),
+      };
+    };
+    return { abilities: { white: build('white'), black: build('black') }, capturedOwn: extra.capturedOwn };
+  }
+
   viewFor(color: Color | null, now: number): GameView {
     const seat = (side: Color) =>
       this.seats[side] ? { name: this.seats[side]!.name, connected: this.connected(side) } : null;
+    const status = this.status();
     return {
       id: this.id,
       variant: this.variantId,
       theme: this.theme,
       tc: { id: this.tc.id, initialMs: this.tc.initialMs, incrementMs: this.tc.incrementMs },
       visibility: this.visibility,
-      status: this.status(),
+      status,
       seats: { white: seat('white'), black: seat('black') },
       you: color,
       openSeat: this.openSeat(),
       moves: [...this.moves],
       sans: [...this.sans],
       clocks: { white: this.clockOf('white', now), black: this.clockOf('black', now) },
-      running: this.status() === 'playing' ? this.turn : null,
+      running: status === 'playing' ? this.turn : null,
       result: this.result,
       drawOffer: this.drawOffer,
       takeback: this.takebackOffer,
@@ -426,7 +578,19 @@ export class Game {
       claimInMs: this.claimInMs(color, now),
       createdAt: this.createdAt,
       labels: [...this.labels],
-      extra: this.position.extra,
+      extra: this.extraViewFor(color),
+      draft:
+        status === 'draft'
+          ? {
+              order: DRAFT_ORDER,
+              index: this.draftIndex,
+              turn: DRAFT_ORDER[this.draftIndex]!,
+              available: this.draftAvailable(),
+              chosen: { white: [...this.draftChosen.white], black: [...this.draftChosen.black] },
+              deadline: this.draftDeadline,
+            }
+          : undefined,
+      abilityPreview: status === 'playing' && color === this.turn ? this.position.abilityPreview?.() : undefined,
     };
   }
 }

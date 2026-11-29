@@ -51,8 +51,19 @@ export interface Position {
   playAction?(action: Action): Played | null;
   /** Lista dei bersagli validi per un'abilità (case o file, secondo il suo payload). */
   abilityTargets?(id: AbilityId): string[];
+  /**
+   * Falso se attivare questa abilità ora (con payload 'none', dove non c'è un
+   * bersaglio da filtrare) lascerebbe l'avversario in stallo senza scacco:
+   * un'abilità così non è utilizzabile, per impedire che chi sta perdendo la
+   * usi per forzare una patta.
+   */
+  abilityAvailable?(id: AbilityId): boolean;
+  /** Numero di pezzi coinvolti se ciascuna abilità con previewCount fosse attivata ora. */
+  abilityPreview?(): Partial<Record<AbilityId, number>>;
   /** Restituisce una posizione con le abilità scelte da un colore fissate. */
   withChosenAbilities?(color: Color, abilities: AbilityId[]): Position;
+  /** Aggiunge una carta abilità pescata alla mano di `color`; null se ha esaurito le pescate. */
+  drawCard?(color: Color, id: AbilityId): Position | null;
 }
 
 export interface Variant {

@@ -5,6 +5,5 @@ export const vnder: CharacterDef = {
   name: 'Vnder',
   role: 'knight',
   pair: 'standard',
-  // Nessuna abilità propria nella fase B (arriverà in una fase successiva).
-  abilityIds: [],
+  abilityIds: ['ban-evasion'],
 };

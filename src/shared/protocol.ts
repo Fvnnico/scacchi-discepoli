@@ -1,6 +1,25 @@
 import type { AbilityId, AbilityPayload, DiscepoliExtraState } from './discepoli-types.ts';
 import type { Color } from './variant.ts';
 
+/**
+ * Vista (per destinatario) dello stato abilità di un giocatore. `chosen`,
+ * `handCount` e `drawsUsed` sono informazione pubblica; `hand` (le carte in
+ * chiaro) e `lastDrawn` compaiono solo nella vista inviata al giocatore
+ * proprietario, mai nella vista dell'avversario o di uno spettatore.
+ */
+export interface PlayerAbilityView {
+  chosen: AbilityId[];
+  handCount: number;
+  drawsUsed: number;
+  hand?: AbilityId[];
+  lastDrawn?: AbilityId | null;
+}
+
+export interface DiscepoliExtraView {
+  abilities: Record<Color, PlayerAbilityView>;
+  capturedOwn: DiscepoliExtraState['capturedOwn'];
+}
+
 export const MAX_WS_PAYLOAD = 2048;
 
 export interface GameResult {
@@ -16,13 +35,23 @@ export interface SeatView {
 
 export type Visibility = 'public' | 'private';
 
+/** Stato della bozza delle abilità (Discepoli): alternata 1-2-2-1, il bianco sceglie per primo. */
+export interface DraftView {
+  order: Color[];
+  index: number;
+  turn: Color;
+  available: AbilityId[];
+  chosen: Record<Color, AbilityId[]>;
+  deadline: number | null;
+}
+
 export interface GameView {
   id: string;
   variant: string;
   theme: string;
   tc: { id: string; initialMs: number | null; incrementMs: number };
   visibility: Visibility;
-  status: 'waiting' | 'playing' | 'ended';
+  status: 'waiting' | 'draft' | 'playing' | 'ended';
   seats: Record<Color, SeatView | null>;
   you: Color | null;
   openSeat: Color | null;
@@ -38,8 +67,16 @@ export interface GameView {
   createdAt: number;
   /** Etichette per le azioni che non sono mosse normali (uso di un'abilità), parallelo a moves/sans. */
   labels?: (string | null)[];
-  /** Stato delle abilità (Discepoli). Assente nelle altre varianti. */
-  extra?: DiscepoliExtraState;
+  /** Stato delle abilità (Discepoli), redatto per il destinatario. Assente nelle altre varianti. */
+  extra?: DiscepoliExtraView;
+  /** Presente solo quando status è 'draft'. */
+  draft?: DraftView;
+  /**
+   * Conteggio dei pezzi coinvolti se un'abilità fosse attivata ora (Comunicato, Ronin).
+   * Presente solo nella vista di chi deve muovere: altrimenti rivelerebbe all'avversario
+   * quali carte (comprese quelle pescate in segreto) ha in mano chi sta per giocare.
+   */
+  abilityPreview?: Partial<Record<AbilityId, number>>;
 }
 
 export type Answer = 'offer' | 'accept' | 'decline';
@@ -49,6 +86,7 @@ export type ClientMessage =
   | { t: 'join'; name: string }
   | { t: 'move'; uci: string }
   | { t: 'ability'; id: AbilityId; payload: AbilityPayload }
+  | { t: 'draftPick'; id: AbilityId }
   | { t: 'resign' }
   | { t: 'draw'; a: Answer }
   | { t: 'takeback'; a: Answer }

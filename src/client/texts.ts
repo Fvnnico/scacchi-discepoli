@@ -11,6 +11,8 @@ export const NOME_ABILITA: Record<AbilityId, string> = {
   ronin: 'Ronin',
   rivolta: 'Rivolta',
   'comunicato-in-maiuscolo': 'Comunicato in maiuscolo',
+  'manda-la-mappa': 'Manda la mappa',
+  'ban-evasion': 'Ban evasion',
 };
 
 export const ERRORI: Record<string, string> = {

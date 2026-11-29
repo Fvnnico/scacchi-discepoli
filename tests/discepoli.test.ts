@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { discepoli, discepoliFromFen } from '../src/shared/discepoli.ts';
-import { initialExtraState } from '../src/shared/discepoli-types.ts';
+import { initialExtraState, MAX_DRAWS_PER_PLAYER } from '../src/shared/discepoli-types.ts';
 import type { AbilityId } from '../src/shared/discepoli-types.ts';
 
 describe('motore Discepoli', () => {
@@ -47,26 +47,48 @@ describe('motore Discepoli', () => {
   it('Purga Purga rimuove i pedoni di un file e passa il turno', () => {
     const extra = initialExtraState();
     extra.abilities.white.chosen = ['purga-purga'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
     const position = discepoliFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1', extra)!;
     const played = position.playAction!({ kind: 'ability', id: 'purga-purga', payload: { type: 'file', file: 'e' } })!;
     expect(played.label).toBe('Purga Purga — file e, 2 pedoni rimossi');
     expect(played.position.fen).toBe('rnbqkbnr/pppp1ppp/8/8/8/8/PPPP1PPP/RNBQKBNR b - - 0 1');
-    expect(played.position.extra!.abilities.white.used).toEqual(['purga-purga']);
+    expect(played.position.extra!.abilities.white.hand).toEqual([]);
   });
 
-  it('Rivolta avanza tutti i pedoni propri di una casa', () => {
+  it('Rivolta avanza da 1 a 3 pedoni propri scelti, mai più di 3', () => {
     const extra = initialExtraState();
     extra.abilities.white.chosen = ['rivolta'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
     const position = discepoliFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1', extra)!;
-    const played = position.playAction!({ kind: 'ability', id: 'rivolta', payload: { type: 'none' } })!;
-    expect(played.label).toBe('Rivolta — 8 pedoni avanzati');
-    expect(played.position.fen.startsWith('rnbqkbnr/pppppppp/8/8/8/PPPPPPPP/8/RNBQKBNR')).toBe(true);
+    expect(position.abilityTargets!('rivolta')).toEqual(
+      expect.arrayContaining(['a2', 'b2', 'c2', 'd2', 'e2', 'f2', 'g2', 'h2']),
+    );
+
+    expect(
+      position.playAction!({ kind: 'ability', id: 'rivolta', payload: { type: 'squares', squares: ['a2', 'b2', 'c2', 'd2'] } }),
+    ).toBeNull();
+    expect(
+      position.playAction!({ kind: 'ability', id: 'rivolta', payload: { type: 'squares', squares: ['a2', 'a2'] } }),
+    ).toBeNull();
+    expect(
+      position.playAction!({ kind: 'ability', id: 'rivolta', payload: { type: 'squares', squares: ['a3'] } }),
+    ).toBeNull();
+
+    const played = position.playAction!({
+      kind: 'ability',
+      id: 'rivolta',
+      payload: { type: 'squares', squares: ['a2', 'b2', 'c2'] },
+    })!;
+    expect(played.label).toBe('Rivolta — 3 pedoni avanzati');
+    expect(played.position.fen.startsWith('rnbqkbnr/pppppppp/8/8/8/PPP5/3PPPPP/RNBQKBNR')).toBe(true);
   });
 
-  it('Comunicato in maiuscolo retrocede i pedoni avversari', () => {
+  it('Comunicato in maiuscolo retrocede i pedoni avversari e mostra l\'anteprima', () => {
     const extra = initialExtraState();
     extra.abilities.white.chosen = ['comunicato-in-maiuscolo'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
     const position = discepoliFromFen('4k3/8/8/4p3/8/8/8/4K3 w - - 0 1', extra)!;
+    expect(position.abilityPreview!()).toEqual({ 'comunicato-in-maiuscolo': 1 });
     const played = position.playAction!({ kind: 'ability', id: 'comunicato-in-maiuscolo', payload: { type: 'none' } })!;
     expect(played.label).toBe('Comunicato in maiuscolo — 1 pedoni avversari retrocessi');
     expect(played.position.fen.startsWith('4k3/8/4p3/8/8/8/8/4K3')).toBe(true);
@@ -75,6 +97,7 @@ describe('motore Discepoli', () => {
   it('Al patibolo esegue solo un pedone avversario adiacente a una torre, mai sugli angoli ZEN', () => {
     const extra = initialExtraState();
     extra.abilities.white.chosen = ['al-patibolo'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
     const position = discepoliFromFen('4k3/8/8/8/8/8/p7/1R2K3 w - - 0 1', extra)!;
     expect(position.abilityTargets!('al-patibolo')).toEqual(['a2']);
     expect(position.playAction!({ kind: 'ability', id: 'al-patibolo', payload: { type: 'square', square: 'a1' } })).toBeNull();
@@ -83,18 +106,38 @@ describe('motore Discepoli', () => {
     expect(played.position.fen.startsWith('4k3/8/8/8/8/8/8/1R2K3')).toBe(true);
   });
 
+  it('Al patibolo è vietato se lascerebbe il nero senza mosse e senza scacco (stallo collaterale)', () => {
+    const extra = initialExtraState();
+    extra.abilities.white.chosen = ['al-patibolo'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
+    const position = discepoliFromFen('7k/p7/1R4Q1/8/8/8/8/4K3 w - - 0 1', extra)!;
+    expect(position.abilityTargets!('al-patibolo')).toEqual([]);
+    expect(position.playAction!({ kind: 'ability', id: 'al-patibolo', payload: { type: 'square', square: 'a7' } })).toBeNull();
+  });
+
   it('Fuori dai piedi! respinge i pezzi avversari adiacenti alla donna', () => {
     const extra = initialExtraState();
     extra.abilities.white.chosen = ['fuori-dai-piedi'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
     const position = discepoliFromFen('4k3/8/8/4n3/4Q3/8/8/4K3 w - - 0 1', extra)!;
     const played = position.playAction!({ kind: 'ability', id: 'fuori-dai-piedi', payload: { type: 'none' } })!;
     expect(played.label).toBe('Fuori dai piedi! — 1 pezzi avversari respinti');
     expect(played.position.fen.startsWith('4k3/8/4n3/8/4Q3/8/8/4K3')).toBe(true);
   });
 
+  it('Fuori dai piedi! è vietato se lascerebbe il nero senza mosse e senza scacco (stallo collaterale)', () => {
+    const extra = initialExtraState();
+    extra.abilities.white.chosen = ['fuori-dai-piedi'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
+    const position = discepoliFromFen('7k/5Q2/4p3/8/3P4/8/8/K7 w - - 0 1', extra)!;
+    expect(position.abilityAvailable!('fuori-dai-piedi')).toBe(false);
+    expect(position.playAction!({ kind: 'ability', id: 'fuori-dai-piedi', payload: { type: 'none' } })).toBeNull();
+  });
+
   it('Il governo fantoccio è caduto scambia due pezzi propri, mai il re né gli angoli ZEN', () => {
     const extra = initialExtraState();
     extra.abilities.white.chosen = ['governo-fantoccio'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
     const position = discepoliFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1', extra)!;
     expect(position.abilityTargets!('governo-fantoccio')).not.toContain('a1');
     expect(
@@ -112,12 +155,14 @@ describe('motore Discepoli', () => {
   it('Ronin fa rinascere un pezzo proprio catturato, mai la donna o il re', () => {
     const extra = initialExtraState();
     extra.abilities.black.chosen = ['ronin'];
+    extra.abilities.black.hand = [...extra.abilities.black.chosen];
     const position = discepoliFromFen('4k3/8/8/4n3/3P4/8/8/4K3 w - - 0 1', extra)!;
 
     const capture = position.play('d4e5')!;
     expect(capture.capture).toBe(true);
     const afterCapture = capture.position;
     expect(afterCapture.extra!.capturedOwn.black).toEqual(['knight']);
+    expect(afterCapture.abilityPreview!()).toEqual({ ronin: 1 });
 
     expect(afterCapture.playAction!({ kind: 'ability', id: 'ronin', payload: { type: 'roleAndSquare', role: 'queen', square: 'd7' } })).toBeNull();
 
@@ -134,7 +179,115 @@ describe('motore Discepoli', () => {
     expect(played.position.fen.startsWith('4k3/3p4/8')).toBe(true);
   });
 
+  it('Manda la mappa muove una torre in linea retta oltre un solo pezzo intermedio', () => {
+    const extra = initialExtraState();
+    extra.abilities.white.chosen = ['manda-la-mappa'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
+    const position = discepoliFromFen('4k3/8/8/n7/8/P7/8/R3K3 w - - 0 1', extra)!;
+    const targets = position.abilityTargets!('manda-la-mappa');
+    expect(targets).toEqual(expect.arrayContaining(['a2', 'a4', 'a5']));
+    expect(targets).not.toContain('a3');
+    expect(targets).not.toContain('a6');
+
+    const played = position.playAction!({ kind: 'ability', id: 'manda-la-mappa', payload: { type: 'square', square: 'a5' } })!;
+    expect(played.label).toBe('Manda la mappa — torre su a5');
+    expect(played.position.fen.startsWith('4k3/8/8/R7/8/P7/8/4K3')).toBe(true);
+    expect(played.position.extra!.capturedOwn.black).toEqual(['knight']);
+  });
+
+  it('Manda la mappa non può mai catturare o attraversare un angolo ZEN', () => {
+    const extra = initialExtraState();
+    extra.abilities.white.chosen = ['manda-la-mappa'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
+    const position = discepoliFromFen('4k2n/8/8/8/8/8/8/4K2R w - - 0 1', extra)!;
+    expect(position.abilityTargets!('manda-la-mappa')).not.toContain('h8');
+    expect(position.playAction!({ kind: 'ability', id: 'manda-la-mappa', payload: { type: 'square', square: 'h8' } })).toBeNull();
+  });
+
+  it('Ban evasion fa doppio salto di cavallo, cattura solo con il secondo salto', () => {
+    const extra = initialExtraState();
+    extra.abilities.white.chosen = ['ban-evasion'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
+    const position = discepoliFromFen('4k3/8/8/8/3n4/8/8/N3K3 w - - 0 1', extra)!;
+    expect(position.abilityTargets!('ban-evasion')).not.toContain('e1');
+
+    const played = position.playAction!({
+      kind: 'ability',
+      id: 'ban-evasion',
+      payload: { type: 'squares', squares: ['a1', 'b3', 'd4'] },
+    })!;
+    expect(played.label).toBe('Ban evasion — doppio salto su d4');
+    expect(played.position.fen.startsWith('4k3/8/8/8/3N4/8/8/4K3')).toBe(true);
+    expect(played.position.extra!.capturedOwn.black).toEqual(['knight']);
+
+    expect(
+      position.playAction!({
+        kind: 'ability',
+        id: 'ban-evasion',
+        payload: { type: 'squares', squares: ['a1', 'c2', 'e1'] },
+      }),
+    ).toBeNull();
+  });
+
+  it('Ban evasion rifiuta un salto intermedio su casa occupata', () => {
+    const extra = initialExtraState();
+    extra.abilities.white.chosen = ['ban-evasion'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
+    const position = discepoliFromFen('4k3/8/8/8/3n4/1P6/8/N3K3 w - - 0 1', extra)!;
+    expect(
+      position.playAction!({
+        kind: 'ability',
+        id: 'ban-evasion',
+        payload: { type: 'squares', squares: ['a1', 'b3', 'd4'] },
+      }),
+    ).toBeNull();
+  });
+
   it('rifiuta un FEN non valido', () => {
     expect(discepoliFromFen('non un fen')).toBeNull();
+  });
+
+  it('drawCard pesca finché non supera il tetto di MAX_DRAWS_PER_PLAYER', () => {
+    let position = discepoli.initial();
+    for (let i = 0; i < MAX_DRAWS_PER_PLAYER; i += 1) {
+      const next = position.drawCard!('white', 'rivolta');
+      expect(next).not.toBeNull();
+      position = next!;
+    }
+    expect(position.extra!.abilities.white.drawsUsed).toBe(MAX_DRAWS_PER_PLAYER);
+    expect(position.extra!.abilities.white.hand).toEqual(Array(MAX_DRAWS_PER_PLAYER).fill('rivolta'));
+    expect(position.extra!.abilities.white.lastDrawn).toBe('rivolta');
+    expect(position.drawCard!('white', 'ronin')).toBeNull();
+    // Il nero non ha pescato: il suo tetto resta intatto.
+    expect(position.drawCard!('black', 'ronin')).not.toBeNull();
+  });
+
+  it('una carta si gioca una volta sola; i doppioni pescati restano in mano', () => {
+    const extra = initialExtraState();
+    extra.abilities.white.chosen = ['rivolta'];
+    // Doppione come se la seconda copia fosse arrivata da una pescata su scacco.
+    extra.abilities.white.hand = ['rivolta', 'rivolta'];
+    const position = discepoliFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1', extra)!;
+
+    const first = position.playAction!({ kind: 'ability', id: 'rivolta', payload: { type: 'squares', squares: ['a2'] } })!;
+    expect(first).not.toBeNull();
+    expect(first.position.extra!.abilities.white.hand).toEqual(['rivolta']);
+
+    const afterBlackMove = first.position.play('e7e5')!;
+    expect(afterBlackMove.position.extra!.abilities.white.hand).toEqual(['rivolta']);
+
+    const second = afterBlackMove.position.playAction!({
+      kind: 'ability',
+      id: 'rivolta',
+      payload: { type: 'squares', squares: ['b2'] },
+    })!;
+    expect(second).not.toBeNull();
+    expect(second.position.extra!.abilities.white.hand).toEqual([]);
+
+    const thirdTurn = second.position.play('e5e4')!;
+    expect(thirdTurn.position.abilityAvailable!('rivolta')).toBe(false);
+    expect(
+      thirdTurn.position.playAction!({ kind: 'ability', id: 'rivolta', payload: { type: 'squares', squares: ['c2'] } }),
+    ).toBeNull();
   });
 });

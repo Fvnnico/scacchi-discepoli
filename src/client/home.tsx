@@ -26,13 +26,6 @@ const VISIBILITA: Array<{ id: VisibilitaScelta; label: string; nota: string }> =
 
 const visibilitaDiDefault = (variant: string): VisibilitaScelta => (variant === 'discepoli' ? 'public' : 'private');
 
-/**
- * Nella variante Discepoli ogni colore sceglie solo le prime 3 abilità del registro (vedi
- * withChosenAbilities in shared/discepoli.ts e ALL_ABILITY_IDS in server/game.ts): le altre esistono
- * nel codice ma non sono mai scelte in una partita vera. La vetrina deve dirlo onestamente.
- */
-const ABILITA_ATTIVE = new Set(Object.keys(ABILITIES).slice(0, 3));
-
 const relativo = (ms: number, adesso: number): string => {
   const diff = Math.max(0, adesso - ms);
   const minuti = Math.floor(diff / 60_000);
@@ -188,7 +181,6 @@ const CastGrid = () => (
     <div class="cast-scroll">
       {Object.values(CHARACTERS).map((character) => {
         const abilityId = character.abilityIds[0];
-        const attiva = abilityId !== undefined && ABILITA_ATTIVE.has(abilityId);
         const nome = character.nameByColor?.white ?? character.name;
         const testo = abilityId ? ABILITIES[abilityId]?.text : undefined;
         return (
@@ -199,9 +191,8 @@ const CastGrid = () => (
             <p class="name">{nome}</p>
             <p class="role">{NOME_RUOLO[character.role] ?? character.role}</p>
             {abilityId && testo ? (
-              <p class={attiva ? 'ability' : 'ability is-inactive'}>
+              <p class="ability">
                 <b>{NOME_ABILITA[abilityId]}:</b> {testo}
-                {attiva ? null : ' — non ancora scelta in partita.'}
               </p>
             ) : (
               <p class="ability is-inactive">Nessun potere, per ora.</p>
@@ -321,8 +312,8 @@ export const Home = () => {
               avversario.
             </p>
             <p class="how-step">
-              <b class="n">3</b>Nei Discepoli, chi gioca il Discepolo, Looping o Crista ha anche un potere da usare
-              una volta a partita.
+              <b class="n">3</b>Nei Discepoli scegli 3 poteri prima della partita e peschi una carta extra ogni volta
+              che dai scacco (fino a 5).
             </p>
           </div>
         </section>

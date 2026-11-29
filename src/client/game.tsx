@@ -19,14 +19,18 @@ import { getName, getToken, saveName, saveToken } from './storage.ts';
 import { ERRORI, formatClock, NOME_ABILITA, nomeColore, risultato, tempoLabel } from './texts.ts';
 
 /** Forma del bersaglio richiesto da ciascuna abilità, solo per decidere quale selettore mostrare nel pannello. */
-const ABILITY_PAYLOAD_KIND: Record<AbilityId, 'none' | 'file' | 'square' | 'squarePair' | 'roleAndSquare'> = {
-  rivolta: 'none',
+const ABILITY_PAYLOAD_KIND: Record<AbilityId, 'none' | 'file' | 'square' | 'squares' | 'squarePair' | 'roleAndSquare'> = {
+  rivolta: 'squares',
   'comunicato-in-maiuscolo': 'none',
   'fuori-dai-piedi': 'none',
   'purga-purga': 'file',
   'al-patibolo': 'square',
   'governo-fantoccio': 'squarePair',
   ronin: 'roleAndSquare',
+  'manda-la-mappa': 'square',
+  // Il selettore a più case non è ancora costruito per questa abilità: resta scelta nel draft ma non è
+  // ancora usabile dall'interfaccia (ci pensa Cantiere nel revamp grafica).
+  'ban-evasion': 'squares',
 };
 
 const nomeAbilita = (id: AbilityId, color: Color): string => {
@@ -98,6 +102,7 @@ export const GamePage = ({ id }: { id: string }) => {
   const [abilityId, setAbilityId] = useState<AbilityId | null>(null);
   const [abilityFirst, setAbilityFirst] = useState<string | null>(null);
   const [abilityRole, setAbilityRole] = useState<string | null>(null);
+  const [abilitySquares, setAbilitySquares] = useState<string[]>([]);
   const socket = useRef<GameSocket | null>(null);
   const sound = useRef(new SoundPlayer());
   const seenMoves = useRef<number | null>(null);
@@ -285,6 +290,7 @@ export const GamePage = ({ id }: { id: string }) => {
     setAbilityId(null);
     setAbilityFirst(null);
     setAbilityRole(null);
+    setAbilitySquares([]);
   };
 
   const avviaAbilita = (id: AbilityId) => {
@@ -295,6 +301,7 @@ export const GamePage = ({ id }: { id: string }) => {
     setAbilityId(id);
     setAbilityFirst(null);
     setAbilityRole(null);
+    setAbilitySquares([]);
   };
 
   const orologio = (color: Color): number | null => {
@@ -592,7 +599,11 @@ export const GamePage = ({ id }: { id: string }) => {
           {io && inCorso && position.extra && position.abilityTargets
             ? (() => {
                 const stato = position.extra.abilities[io];
-                if (stato.chosen.length === 0) return null;
+                const mano = view.extra?.abilities[io]?.hand ?? stato.hand;
+                const conteggi = new Map<AbilityId, number>();
+                for (const aid of mano) conteggi.set(aid, (conteggi.get(aid) ?? 0) + 1);
+                const disponibili = [...conteggi.keys()];
+                if (abilityId === null && disponibili.length === 0) return null;
                 return (
                   <div class="card abilities">
                     <div class="moves-head">
@@ -600,12 +611,12 @@ export const GamePage = ({ id }: { id: string }) => {
                     </div>
                     {abilityId === null ? (
                       <div class="ability-scroll">
-                        {stato.chosen.map((aid) => {
-                          const usata = stato.used.includes(aid);
+                        {disponibili.map((aid) => {
+                          const copie = conteggi.get(aid) ?? 1;
                           const modulo = ABILITIES[aid];
                           const personaggio = CHARACTERS[modulo.characterId];
                           const nomePersonaggio = personaggio?.nameByColor?.[io] ?? personaggio?.name ?? modulo.characterId;
-                          const stato3 = usata ? 'is-used' : miaMossa ? 'is-ready' : 'is-waiting';
+                          const stato3 = miaMossa ? 'is-ready' : 'is-waiting';
                           return (
                             <div class={`ability-card ${stato3}`} key={aid}>
                               {personaggio ? (
@@ -613,15 +624,18 @@ export const GamePage = ({ id }: { id: string }) => {
                                   <img src={characterArtUrl(io, personaggio.role, personaggio.pair)} alt={nomePersonaggio} />
                                 </div>
                               ) : null}
-                              <p class="ability-card-name">{nomePersonaggio}</p>
+                              <p class="ability-card-name">
+                                {nomePersonaggio}
+                                {copie > 1 ? ` ×${copie}` : ''}
+                              </p>
                               <p class="ability-card-desc">{NOME_ABILITA[aid]} — {modulo.text}</p>
                               <button
                                 class="use-btn"
                                 type="button"
-                                disabled={!miaMossa || usata}
+                                disabled={!miaMossa}
                                 onClick={() => avviaAbilita(aid)}
                               >
-                                {usata ? 'Già usata' : miaMossa ? 'Attiva' : 'Non tocca a te'}
+                                {miaMossa ? 'Attiva' : 'Non tocca a te'}
                               </button>
                             </div>
                           );
@@ -649,6 +663,45 @@ export const GamePage = ({ id }: { id: string }) => {
                           </button>
                         ))}
                         <button class="ghost-button" type="button" onClick={() => setAbilityId(null)}>
+                          Annulla
+                        </button>
+                      </div>
+                    ) : ABILITY_PAYLOAD_KIND[abilityId] === 'squares' ? (
+                      <div class="row">
+                        <p class="hint">Scegli da 1 a 3 case, poi conferma.</p>
+                        {position.abilityTargets(abilityId).map((square) => {
+                          const scelta = abilitySquares.includes(square);
+                          return (
+                            <button
+                              class="ghost-button"
+                              type="button"
+                              aria-pressed={scelta}
+                              onClick={() =>
+                                setAbilitySquares((prev) =>
+                                  scelta ? prev.filter((s) => s !== square) : prev.length >= 3 ? prev : [...prev, square],
+                                )
+                              }
+                            >
+                              {scelta ? `✓ ${square}` : square}
+                            </button>
+                          );
+                        })}
+                        <button
+                          class="ghost-button"
+                          type="button"
+                          disabled={abilitySquares.length === 0}
+                          onClick={() => inviaAbilita(abilityId, { type: 'squares', squares: abilitySquares })}
+                        >
+                          Conferma
+                        </button>
+                        <button
+                          class="ghost-button"
+                          type="button"
+                          onClick={() => {
+                            setAbilityId(null);
+                            setAbilitySquares([]);
+                          }}
+                        >
                           Annulla
                         </button>
                       </div>

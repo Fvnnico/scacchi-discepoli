@@ -20,6 +20,6 @@ export default defineConfig({
     url: `http://127.0.0.1:${port}/health`,
     reuseExistingServer: false,
     timeout: 60_000,
-    env: { PORT: port, DATA_DIR: '' },
+    env: { PORT: port, DATA_DIR: '', DISCEPOLI_AUTO_DRAFT: '1' },
   },
 });

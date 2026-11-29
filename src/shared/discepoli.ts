@@ -6,15 +6,22 @@ import { makeSanAndPlay } from 'chessops/san';
 import { isNormal, ROLES } from 'chessops/types';
 import { kingCastlesTo, makeUci, parseSquare, parseUci, squareFile, squareRank } from 'chessops/util';
 import { ABILITIES } from './abilities/index.ts';
-import type { Action, AbilityId, AbilityPayload, DiscepoliExtraState } from './discepoli-types.ts';
-import { initialExtraState } from './discepoli-types.ts';
+import type { Action, AbilityId, AbilityPayload, DiscepoliExtraState, PlayerAbilityState } from './discepoli-types.ts';
+import { initialExtraState, MAX_DRAWS_PER_PLAYER } from './discepoli-types.ts';
 import type { Color, Outcome, Played, Position, Variant } from './variant.ts';
 import { opposite } from './variant.ts';
 
+const cloneAbilityState = (state: PlayerAbilityState): PlayerAbilityState => ({
+  chosen: [...state.chosen],
+  hand: [...state.hand],
+  drawsUsed: state.drawsUsed,
+  lastDrawn: state.lastDrawn,
+});
+
 const cloneExtra = (extra: DiscepoliExtraState): DiscepoliExtraState => ({
   abilities: {
-    white: { chosen: [...extra.abilities.white.chosen], used: [...extra.abilities.white.used] },
-    black: { chosen: [...extra.abilities.black.chosen], used: [...extra.abilities.black.used] },
+    white: cloneAbilityState(extra.abilities.white),
+    black: cloneAbilityState(extra.abilities.black),
   },
   capturedOwn: { white: [...extra.capturedOwn.white], black: [...extra.capturedOwn.black] },
 });
@@ -100,21 +107,57 @@ class DiscepoliPosition implements Position {
     if (!module) return [];
     const color = this.turn;
     const state = this.extraState.abilities[color];
-    if (!state.chosen.includes(id) || state.used.includes(id)) return [];
-    return module.targets({ board: this.pos.board, extra: this.extraState, color });
+    if (!state.hand.includes(id)) return [];
+    const raw = module.targets({ board: this.pos.board, extra: this.extraState, color });
+    if (id === 'al-patibolo') {
+      return raw.filter((square) => this.applyAbility(id, { type: 'square', square }) !== null);
+    }
+    return raw;
+  }
+
+  abilityAvailable(id: AbilityId): boolean {
+    const color = this.turn;
+    const state = this.extraState.abilities[color];
+    if (!state.hand.includes(id)) return false;
+    if (!ABILITIES[id]) return false;
+    return this.applyAbility(id, { type: 'none' }) !== null;
+  }
+
+  abilityPreview(): Partial<Record<AbilityId, number>> {
+    const color = this.turn;
+    const state = this.extraState.abilities[color];
+    const result: Partial<Record<AbilityId, number>> = {};
+    for (const id of new Set(state.hand)) {
+      const module = ABILITIES[id];
+      if (!module?.previewCount) continue;
+      result[id] = module.previewCount({ board: this.pos.board, extra: this.extraState, color });
+    }
+    return result;
   }
 
   withChosenAbilities(color: Color, abilities: AbilityId[]): Position {
     const unique = [...new Set(abilities)].filter((id): id is AbilityId => id in ABILITIES).slice(0, 3);
     const extraDraft = cloneExtra(this.extraState);
-    extraDraft.abilities[color] = { chosen: unique, used: [...extraDraft.abilities[color].used] };
+    extraDraft.abilities[color] = { chosen: unique, hand: [...unique], drawsUsed: 0, lastDrawn: null };
+    return new DiscepoliPosition(this.pos, extraDraft);
+  }
+
+  /** Pesca una carta abilità per `color` (scacco dato); null se ha già esaurito le pescate. */
+  drawCard(color: Color, id: AbilityId): Position | null {
+    const state = this.extraState.abilities[color];
+    if (state.drawsUsed >= MAX_DRAWS_PER_PLAYER) return null;
+    const extraDraft = cloneExtra(this.extraState);
+    extraDraft.abilities[color].hand.push(id);
+    extraDraft.abilities[color].drawsUsed += 1;
+    extraDraft.abilities[color].lastDrawn = id;
     return new DiscepoliPosition(this.pos, extraDraft);
   }
 
   private applyAbility(id: AbilityId, payload: AbilityPayload): Played | null {
     const color = this.turn;
     const state = this.extraState.abilities[color];
-    if (!state.chosen.includes(id) || state.used.includes(id)) return null;
+    const handIndex = state.hand.indexOf(id);
+    if (handIndex === -1) return null;
     const module = ABILITIES[id];
     if (!module) return null;
     const queryCtx = { board: this.pos.board, extra: this.extraState, color };
@@ -122,7 +165,7 @@ class DiscepoliPosition implements Position {
 
     const setup = this.pos.toSetup();
     const extraDraft = cloneExtra(this.extraState);
-    extraDraft.abilities[color].used.push(id);
+    extraDraft.abilities[color].hand.splice(handIndex, 1);
     const label = module.apply({ board: setup.board, extra: extraDraft, color }, payload);
     recordCapturedOwn(this.pos.board, setup.board, extraDraft);
 
@@ -133,6 +176,9 @@ class DiscepoliPosition implements Position {
 
     const result = Chess.fromSetup(setup);
     if (result.isErr) return null;
+    // Vietato lo stallo collaterale: un'abilità non può lasciare l'avversario senza
+    // mosse legali e senza scacco, altrimenti chi sta perdendo potrebbe forzare la patta.
+    if (!result.value.isCheck() && result.value.isStalemate()) return null;
     return { position: new DiscepoliPosition(result.value, extraDraft), uci: '--', san: '--', capture: false, label };
   }
 

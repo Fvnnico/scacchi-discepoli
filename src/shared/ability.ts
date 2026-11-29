@@ -30,4 +30,11 @@ export interface AbilityModule {
   validate(ctx: AbilityQueryContext, payload: AbilityPayload): boolean;
   /** Muta board/extra (già payload validato). Ritorna l'etichetta per log e PGN. */
   apply(ctx: AbilityApplyContext, payload: AbilityPayload): string;
+  /**
+   * Numero di pezzi coinvolti se l'abilità venisse attivata ora, con lo stesso
+   * calcolo di targets()/apply(). Solo per le abilità che non richiedono di
+   * scegliere un bersaglio (es. Comunicato in maiuscolo, Ronin): serve a mostrare
+   * un'anteprima in GameView prima dell'attivazione.
+   */
+  previewCount?(ctx: AbilityQueryContext): number;
 }
