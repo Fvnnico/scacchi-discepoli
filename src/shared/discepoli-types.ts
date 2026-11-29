@@ -1,7 +1,7 @@
 import type { Role } from 'chessops/types';
 import type { Color } from './variant.ts';
 
-/** Id delle 7 abilità della fase B. Nuove abilità aggiungono solo nuovi valori qui. */
+/** Id delle 9 abilità implementate. Nuove abilità aggiungono solo nuovi valori qui. */
 export type AbilityId =
   | 'rivolta'
   | 'ronin'
@@ -9,17 +9,21 @@ export type AbilityId =
   | 'purga-purga'
   | 'al-patibolo'
   | 'governo-fantoccio'
-  | 'fuori-dai-piedi';
+  | 'fuori-dai-piedi'
+  | 'manda-la-mappa'
+  | 'ban-evasion';
 
 /**
  * Forma del bersaglio scelto dal giocatore per un'abilità. 'roleAndSquare' è
  * un'aggiunta rispetto all'elenco della spec: serve a Ronin, che deve scegliere
- * sia quale pezzo catturato far rinascere sia su quale casa.
+ * sia quale pezzo catturato far rinascere sia su quale casa. 'squares' serve a
+ * Rivolta, che ora richiede di scegliere da 1 a 3 pedoni propri da avanzare.
  */
 export type AbilityPayload =
   | { type: 'none' }
   | { type: 'square'; square: string }
   | { type: 'squarePair'; a: string; b: string }
+  | { type: 'squares'; squares: string[] }
   | { type: 'file'; file: string }
   | { type: 'roleAndSquare'; role: Role; square: string };
 

@@ -16,10 +16,12 @@ test('due amici giocano a Discepoli e usano due abilità diverse', async ({ brow
   await expect(paginaAnna.locator('square.move-dest').first()).toBeVisible();
   await clickSquare(paginaAnna, 'e2', 'white'); // deseleziona, non muove
 
-  // Anna (bianco) usa Rivolta: tutti i pedoni avanzano di una casa, nessun bersaglio da scegliere.
+  // Anna (bianco) usa Rivolta: scegliendo un pedone da far avanzare di una casa.
   const abilitaAnna = paginaAnna.locator('.card.abilities');
   await expect(abilitaAnna).toBeVisible();
   await abilitaAnna.getByRole('button', { name: 'Discepolo', exact: false }).click();
+  await abilitaAnna.getByRole('button', { name: 'a2', exact: true }).click();
+  await abilitaAnna.getByRole('button', { name: 'Conferma', exact: true }).click();
   await expect(paginaAnna.locator('.move-san').last()).toContainText('Rivolta');
   await expect(paginaBruno.locator('.move-san').last()).toContainText('Rivolta');
   await expect(paginaBruno.locator('.turn-line')).toContainText('Tocca a te');

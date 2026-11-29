@@ -101,7 +101,32 @@ class DiscepoliPosition implements Position {
     const color = this.turn;
     const state = this.extraState.abilities[color];
     if (!state.chosen.includes(id) || state.used.includes(id)) return [];
-    return module.targets({ board: this.pos.board, extra: this.extraState, color });
+    const raw = module.targets({ board: this.pos.board, extra: this.extraState, color });
+    if (id === 'al-patibolo') {
+      return raw.filter((square) => this.applyAbility(id, { type: 'square', square }) !== null);
+    }
+    return raw;
+  }
+
+  abilityAvailable(id: AbilityId): boolean {
+    const color = this.turn;
+    const state = this.extraState.abilities[color];
+    if (!state.chosen.includes(id) || state.used.includes(id)) return false;
+    if (!ABILITIES[id]) return false;
+    return this.applyAbility(id, { type: 'none' }) !== null;
+  }
+
+  abilityPreview(): Partial<Record<AbilityId, number>> {
+    const color = this.turn;
+    const state = this.extraState.abilities[color];
+    const result: Partial<Record<AbilityId, number>> = {};
+    for (const id of state.chosen) {
+      if (state.used.includes(id)) continue;
+      const module = ABILITIES[id];
+      if (!module?.previewCount) continue;
+      result[id] = module.previewCount({ board: this.pos.board, extra: this.extraState, color });
+    }
+    return result;
   }
 
   withChosenAbilities(color: Color, abilities: AbilityId[]): Position {
@@ -133,6 +158,9 @@ class DiscepoliPosition implements Position {
 
     const result = Chess.fromSetup(setup);
     if (result.isErr) return null;
+    // Vietato lo stallo collaterale: un'abilità non può lasciare l'avversario senza
+    // mosse legali e senza scacco, altrimenti chi sta perdendo potrebbe forzare la patta.
+    if (!result.value.isCheck() && result.value.isStalemate()) return null;
     return { position: new DiscepoliPosition(result.value, extraDraft), uci: '--', san: '--', capture: false, label };
   }
 

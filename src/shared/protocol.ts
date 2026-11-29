@@ -14,12 +14,22 @@ export interface SeatView {
   connected: boolean;
 }
 
+/** Stato della bozza delle abilità (Discepoli): alternata 1-2-2-1, il bianco sceglie per primo. */
+export interface DraftView {
+  order: Color[];
+  index: number;
+  turn: Color;
+  available: AbilityId[];
+  chosen: Record<Color, AbilityId[]>;
+  deadline: number | null;
+}
+
 export interface GameView {
   id: string;
   variant: string;
   theme: string;
   tc: { id: string; initialMs: number | null; incrementMs: number };
-  status: 'waiting' | 'playing' | 'ended';
+  status: 'waiting' | 'draft' | 'playing' | 'ended';
   seats: Record<Color, SeatView | null>;
   you: Color | null;
   openSeat: Color | null;
@@ -37,6 +47,10 @@ export interface GameView {
   labels?: (string | null)[];
   /** Stato delle abilità (Discepoli). Assente nelle altre varianti. */
   extra?: DiscepoliExtraState;
+  /** Presente solo quando status è 'draft'. */
+  draft?: DraftView;
+  /** Conteggio dei pezzi coinvolti se un'abilità fosse attivata ora (Comunicato, Ronin). */
+  abilityPreview?: Partial<Record<AbilityId, number>>;
 }
 
 export type Answer = 'offer' | 'accept' | 'decline';
@@ -46,6 +60,7 @@ export type ClientMessage =
   | { t: 'join'; name: string }
   | { t: 'move'; uci: string }
   | { t: 'ability'; id: AbilityId; payload: AbilityPayload }
+  | { t: 'draftPick'; id: AbilityId }
   | { t: 'resign' }
   | { t: 'draw'; a: Answer }
   | { t: 'takeback'; a: Answer }

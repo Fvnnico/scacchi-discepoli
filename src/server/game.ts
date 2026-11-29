@@ -13,6 +13,12 @@ const ALL_ABILITY_IDS = Object.keys(ABILITIES) as AbilityId[];
 
 export const ABANDON_MS = 60_000;
 
+/** Bozza delle abilità: alternata 1-2-2-1 (il bianco sceglie per primo), 3 scelte ciascuno su 9. */
+const DRAFT_ORDER: Color[] = ['white', 'black', 'black', 'white', 'white', 'black'];
+export const DRAFT_PICK_MS = 30_000;
+/** Per i test e2e: completa la bozza all'istante con scelte deterministiche, senza interfaccia. */
+const AUTO_DRAFT = process.env.DISCEPOLI_AUTO_DRAFT === '1';
+
 export interface SeatInfo {
   name: string;
   token: string;
@@ -40,6 +46,9 @@ export interface GameSnapshot {
   rematchOfferedBy: Color | null;
   rematchId: string | null;
   rematchToken?: string | null;
+  draftChosen: Record<Color, AbilityId[]>;
+  draftIndex: number;
+  draftDeadline: number | null;
 }
 
 export type ActionError = string;
@@ -71,6 +80,11 @@ export class Game {
   rematchId: string | null = null;
   rematchToken: string | null = null;
 
+  readonly needsDraft: boolean;
+  draftChosen: Record<Color, AbilityId[]> = { white: [], black: [] };
+  draftIndex = 0;
+  draftDeadline: number | null = null;
+
   readonly presence: Record<Color, Presence> = {
     white: { connections: 0, disconnectedAt: null },
     black: { connections: 0, disconnectedAt: null },
@@ -89,13 +103,8 @@ export class Game {
     this.createdAt = params.createdAt;
     this.updatedAt = params.createdAt;
     this.variant = variant;
-    let initial = variant.initial();
-    // Fase B: ogni giocatore ha da subito tutte le abilità implementate (nessuna scelta di 3 su 7 per ora).
-    const withChosenAbilities = initial.withChosenAbilities;
-    if (withChosenAbilities) {
-      initial = withChosenAbilities.call(initial, 'white', ALL_ABILITY_IDS);
-      initial = withChosenAbilities.call(initial, 'black', ALL_ABILITY_IDS);
-    }
+    const initial = variant.initial();
+    this.needsDraft = typeof initial.withChosenAbilities === 'function';
     this.positions = [initial];
     this.clocks = { white: tc.initialMs, black: tc.initialMs };
   }
@@ -108,6 +117,10 @@ export class Game {
       tcId: snapshot.tcId,
       createdAt: snapshot.createdAt,
     });
+    game.draftChosen = { white: [...snapshot.draftChosen.white], black: [...snapshot.draftChosen.black] };
+    game.draftIndex = snapshot.draftIndex;
+    game.draftDeadline = snapshot.draftDeadline;
+    if (game.draftDone()) game.applyDraftChoices();
     for (const raw of snapshot.moves) {
       const current = game.positions[game.positions.length - 1]!;
       const action = decodeAction(raw);
@@ -150,6 +163,9 @@ export class Game {
       rematchOfferedBy: this.rematchOfferedBy,
       rematchId: this.rematchId,
       rematchToken: this.rematchToken,
+      draftChosen: { white: [...this.draftChosen.white], black: [...this.draftChosen.black] },
+      draftIndex: this.draftIndex,
+      draftDeadline: this.draftDeadline,
     };
   }
 
@@ -161,9 +177,14 @@ export class Game {
     return this.position.turn;
   }
 
-  status(): 'waiting' | 'playing' | 'ended' {
+  status(): 'waiting' | 'draft' | 'playing' | 'ended' {
     if (this.result) return 'ended';
-    return this.seats.white && this.seats.black ? 'playing' : 'waiting';
+    if (!this.seats.white || !this.seats.black) return 'waiting';
+    return this.draftDone() ? 'playing' : 'draft';
+  }
+
+  private draftDone(): boolean {
+    return !this.needsDraft || this.draftIndex >= DRAFT_ORDER.length;
   }
 
   openSeat(): Color | null {
@@ -239,6 +260,70 @@ export class Game {
     if (this.status() === 'playing' && this.tc.initialMs !== null) this.runningSince = now;
   }
 
+  // --- bozza delle abilità (Discepoli): alternata 1-2-2-1, bianco sceglie per primo ---
+
+  private startDraftIfReady(now: number): void {
+    if (!this.needsDraft || !this.seats.white || !this.seats.black) return;
+    if (this.draftIndex > 0 || this.draftDeadline !== null) return;
+    if (AUTO_DRAFT) {
+      while (this.draftIndex < DRAFT_ORDER.length) this.commitDraftPick(this.draftAvailable()[0]!, now);
+      return;
+    }
+    this.draftDeadline = now + DRAFT_PICK_MS;
+  }
+
+  draftAvailable(): AbilityId[] {
+    const taken = new Set<AbilityId>([...this.draftChosen.white, ...this.draftChosen.black]);
+    return ALL_ABILITY_IDS.filter((id) => !taken.has(id));
+  }
+
+  private commitDraftPick(id: AbilityId, now: number): void {
+    const color = DRAFT_ORDER[this.draftIndex]!;
+    this.draftChosen[color].push(id);
+    this.draftIndex += 1;
+    if (this.draftIndex >= DRAFT_ORDER.length) {
+      this.draftDeadline = null;
+      this.finishDraft(now);
+    } else {
+      this.draftDeadline = now + DRAFT_PICK_MS;
+    }
+  }
+
+  private applyDraftChoices(): void {
+    const withChosenAbilities = this.positions[0]!.withChosenAbilities;
+    if (!withChosenAbilities) return;
+    let initial = this.positions[0]!;
+    initial = withChosenAbilities.call(initial, 'white', this.draftChosen.white);
+    initial = withChosenAbilities.call(initial, 'black', this.draftChosen.black);
+    this.positions[0] = initial;
+  }
+
+  private finishDraft(now: number): void {
+    this.applyDraftChoices();
+    this.startClockIfReady(now);
+  }
+
+  draftPick(color: Color, id: AbilityId, now: number): ActionError | null {
+    this.settleDraft(now);
+    if (this.status() !== 'draft') return 'bozza_non_attiva';
+    if (DRAFT_ORDER[this.draftIndex] !== color) return 'non_e_il_tuo_turno';
+    if (!this.draftAvailable().includes(id)) return 'abilita_non_disponibile';
+    this.commitDraftPick(id, now);
+    this.updatedAt = now;
+    return null;
+  }
+
+  /** Scade il turno di scelta e pesca a caso se serve. Vero se ha appena agito. */
+  settleDraft(now: number): boolean {
+    if (this.status() !== 'draft') return false;
+    if (this.draftDeadline === null || now < this.draftDeadline) return false;
+    const pool = this.draftAvailable();
+    const pick = pool[Math.floor(Math.random() * pool.length)]!;
+    this.commitDraftPick(pick, now);
+    this.updatedAt = now;
+    return true;
+  }
+
   // --- azioni ---
 
   join(name: string, token: string, now: number): Color | null {
@@ -253,6 +338,7 @@ export class Game {
     if (!clean || this.seats[color]) return null;
     this.seats[color] = { name: clean, token };
     this.updatedAt = now;
+    this.startDraftIfReady(now);
     this.startClockIfReady(now);
     return color;
   }
@@ -382,19 +468,20 @@ export class Game {
   viewFor(color: Color | null, now: number): GameView {
     const seat = (side: Color) =>
       this.seats[side] ? { name: this.seats[side]!.name, connected: this.connected(side) } : null;
+    const status = this.status();
     return {
       id: this.id,
       variant: this.variantId,
       theme: this.theme,
       tc: { id: this.tc.id, initialMs: this.tc.initialMs, incrementMs: this.tc.incrementMs },
-      status: this.status(),
+      status,
       seats: { white: seat('white'), black: seat('black') },
       you: color,
       openSeat: this.openSeat(),
       moves: [...this.moves],
       sans: [...this.sans],
       clocks: { white: this.clockOf('white', now), black: this.clockOf('black', now) },
-      running: this.status() === 'playing' ? this.turn : null,
+      running: status === 'playing' ? this.turn : null,
       result: this.result,
       drawOffer: this.drawOffer,
       takeback: this.takebackOffer,
@@ -403,6 +490,18 @@ export class Game {
       createdAt: this.createdAt,
       labels: [...this.labels],
       extra: this.position.extra,
+      draft:
+        status === 'draft'
+          ? {
+              order: DRAFT_ORDER,
+              index: this.draftIndex,
+              turn: DRAFT_ORDER[this.draftIndex]!,
+              available: this.draftAvailable(),
+              chosen: { white: [...this.draftChosen.white], black: [...this.draftChosen.black] },
+              deadline: this.draftDeadline,
+            }
+          : undefined,
+      abilityPreview: status === 'playing' ? this.position.abilityPreview?.() : undefined,
     };
   }
 }
