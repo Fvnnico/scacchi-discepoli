@@ -32,6 +32,7 @@ export const dragPiece = async (page: Page, from: string, to: string, orientatio
 };
 
 export const playMove = async (page: Page, from: string, to: string, moves: number, orientation: Orientation = 'white') => {
+  await expect(page.locator('.turn-line')).toContainText('Tocca a te');
   await clickSquare(page, from, orientation);
   await clickSquare(page, to, orientation);
   await expect(page.locator('.move')).toHaveCount(moves);

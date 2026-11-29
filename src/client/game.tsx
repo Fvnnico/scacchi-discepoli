@@ -1,10 +1,11 @@
 import type { Role } from 'chessops/types';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { banEvasionPaths } from '../shared/abilities/ban-evasion.ts';
 import { ABILITIES } from '../shared/abilities/index.ts';
 import { CHARACTERS } from '../shared/characters/index.ts';
-import type { AbilityId, AbilityPayload } from '../shared/discepoli-types.ts';
+import { MAX_DRAWS_PER_PLAYER, type AbilityId, type AbilityPayload } from '../shared/discepoli-types.ts';
 import { makePgn } from '../shared/pgn.ts';
-import type { GameView } from '../shared/protocol.ts';
+import type { DraftView, GameView } from '../shared/protocol.ts';
 import type { Theme } from '../shared/themes.ts';
 import { getTheme } from '../shared/themes.ts';
 import type { Color, Played, Position } from '../shared/variant.ts';
@@ -19,7 +20,10 @@ import { getName, getToken, saveName, saveToken } from './storage.ts';
 import { ERRORI, formatClock, NOME_ABILITA, nomeColore, risultato, tempoLabel } from './texts.ts';
 
 /** Forma del bersaglio richiesto da ciascuna abilità, solo per decidere quale selettore mostrare nel pannello. */
-const ABILITY_PAYLOAD_KIND: Record<AbilityId, 'none' | 'file' | 'square' | 'squares' | 'squarePair' | 'roleAndSquare'> = {
+const ABILITY_PAYLOAD_KIND: Record<
+  AbilityId,
+  'none' | 'file' | 'square' | 'squares' | 'banEvasion' | 'squarePair' | 'roleAndSquare'
+> = {
   rivolta: 'squares',
   'comunicato-in-maiuscolo': 'none',
   'fuori-dai-piedi': 'none',
@@ -28,10 +32,11 @@ const ABILITY_PAYLOAD_KIND: Record<AbilityId, 'none' | 'file' | 'square' | 'squa
   'governo-fantoccio': 'squarePair',
   ronin: 'roleAndSquare',
   'manda-la-mappa': 'square',
-  // Il selettore a più case non è ancora costruito per questa abilità: resta scelta nel draft ma non è
-  // ancora usabile dall'interfaccia (ci pensa Cantiere nel revamp grafica).
-  'ban-evasion': 'squares',
+  'ban-evasion': 'banEvasion',
 };
+
+const ALL_ABILITY_IDS = Object.keys(ABILITIES) as AbilityId[];
+const DRAFT_PICK_MS = 30_000;
 
 const nomeAbilita = (id: AbilityId, color: Color): string => {
   const modulo = ABILITIES[id];
@@ -70,12 +75,29 @@ interface RigheProps {
 
 const PlayerRow = ({ view, color, cloccando, attivo, sotto }: RigheProps) => {
   const seat = view.seats[color];
+  const abilita = view.extra?.abilities[color];
+  const mostraCarteCoperte = view.status === 'playing' && abilita && view.you !== color;
   return (
     <div class={`player ${attivo ? 'is-active' : ''}`}>
       <div class="player-who">
         <span class={`dot ${color}`} />
         <span class="player-name">{seat?.name ?? nomeColore(color)}</span>
         {seat && !seat.connected ? <span class="away">non connesso</span> : null}
+        {mostraCarteCoperte ? (
+          <span
+            class="hand-meta"
+            title={`${abilita.handCount} carte in mano · ${abilita.drawsUsed}/${MAX_DRAWS_PER_PLAYER} pescate`}
+          >
+            <span class="card-backs" aria-hidden="true">
+              {Array.from({ length: Math.min(abilita.handCount, 8) }).map((_, idx) => (
+                <span class={`mini-back is-${color}`} key={idx} />
+              ))}
+            </span>
+            <span>
+              {abilita.handCount} {abilita.handCount === 1 ? 'carta' : 'carte'} · {abilita.drawsUsed}/{MAX_DRAWS_PER_PLAYER}
+            </span>
+          </span>
+        ) : null}
       </div>
       {cloccando === null ? null : (
         <div class={`clock ${attivo ? 'is-running' : ''} ${cloccando < 20_000 ? 'is-low' : ''}`}>
@@ -83,6 +105,158 @@ const PlayerRow = ({ view, color, cloccando, attivo, sotto }: RigheProps) => {
         </div>
       )}
     </div>
+  );
+};
+
+interface DraftScreenProps {
+  view: GameView;
+  draft: DraftView;
+  io: Color | null;
+  tick: number;
+  connected: boolean;
+  onPick: (id: AbilityId) => void;
+}
+
+const DraftScreen = ({ view, draft, io, tick, connected, onPick }: DraftScreenProps) => {
+  const mioTurno = io !== null && draft.turn === io && connected;
+  const secondoPickConsecutivo = mioTurno && (draft.index === 2 || draft.index === 4);
+  const nomeDiTurno = view.seats[draft.turn]?.name ?? nomeColore(draft.turn);
+  const rimastiMs = draft.deadline === null ? DRAFT_PICK_MS : Math.max(0, draft.deadline - tick);
+  const secondi = Math.ceil(rimastiMs / 1000);
+  const percent = Math.max(0, Math.min(100, (rimastiMs / DRAFT_PICK_MS) * 100));
+  const coloreAvversario: Color = io ? opposite(io) : 'black';
+  const coloreMio: Color = io ?? 'white';
+
+  const ownerOf = (aid: AbilityId): Color | null => {
+    if (draft.chosen.white.includes(aid)) return 'white';
+    if (draft.chosen.black.includes(aid)) return 'black';
+    return null;
+  };
+
+  return (
+    <section class="draft-screen" aria-label="Bozza delle abilità">
+      <div class={`card draft-banner ${mioTurno ? 'is-mine' : ''}`}>
+        <div class="draft-banner-top">
+          <div>
+            <p class="draft-title">
+              {mioTurno
+                ? secondoPickConsecutivo
+                  ? 'Tocca ancora a te: scegli 1 altra carta'
+                  : 'Tocca a te: scegli 1 carta'
+                : io !== null
+                  ? `${nomeDiTurno} sta scegliendo…`
+                  : `Bozza in corso — tocca a ${nomeDiTurno}`}
+            </p>
+            <p class="hint">
+              Scegli 3 abilità prima di iniziare (ordine 1-2-2-1). Se il tempo scade, ne viene pescata una a caso.
+            </p>
+          </div>
+          <div class={`draft-clock ${secondi <= 10 ? 'is-low' : ''} ${secondi <= 5 ? 'is-urgent' : ''}`}>
+            {secondi}s
+          </div>
+        </div>
+        <div class="draft-timer-track" aria-hidden="true">
+          <div
+            class={`draft-timer-fill ${secondi <= 10 ? 'is-low' : ''}`}
+            style={{ width: `${percent}%` }}
+          />
+        </div>
+        <div class="draft-steps" aria-label="Ordine delle scelte">
+          {draft.order.map((color, idx) => {
+            const done = idx < draft.index;
+            const current = idx === draft.index;
+            return (
+              <span
+                key={idx}
+                class={`draft-step is-${color} ${done ? 'is-done' : ''} ${current ? 'is-current' : ''}`}
+                title={`${idx + 1}. ${view.seats[color]?.name ?? nomeColore(color)}`}
+              >
+                {color === 'white' ? 'B' : 'N'}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+
+      <div class="draft-grid">
+        {ALL_ABILITY_IDS.map((aid) => {
+          const modulo = ABILITIES[aid];
+          const personaggio = CHARACTERS[modulo.characterId];
+          const proprietario = ownerOf(aid);
+          const disponibile = draft.available.includes(aid);
+          const coloreArte: Color = proprietario ?? io ?? 'white';
+          const nomePersonaggio =
+            personaggio?.nameByColor?.[coloreArte] ?? personaggio?.name ?? modulo.characterId;
+          const cliccabile = disponibile && mioTurno;
+          const badge =
+            proprietario === null
+              ? null
+              : proprietario === io
+                ? 'Tua'
+                : `Di ${view.seats[proprietario]?.name ?? nomeColore(proprietario)}`;
+          return (
+            <article
+              key={aid}
+              class={`card draft-card ${proprietario ? `is-taken is-${proprietario}` : cliccabile ? 'is-pickable' : 'is-waiting'}`}
+            >
+              {badge ? <span class={`draft-badge is-${proprietario}`}>{badge}</span> : null}
+              {personaggio ? (
+                <div class="ability-card-portrait">
+                  <img src={characterArtUrl(coloreArte, personaggio.role, personaggio.pair)} alt={nomePersonaggio} />
+                </div>
+              ) : null}
+              <p class="ability-card-name">{nomePersonaggio}</p>
+              <p class="ability-card-desc">
+                <b>{NOME_ABILITA[aid]}:</b> {modulo.text}
+              </p>
+              <button
+                type="button"
+                class="use-btn"
+                disabled={!cliccabile}
+                onClick={() => onPick(aid)}
+              >
+                {proprietario ? badge : cliccabile ? 'Scegli' : 'In attesa…'}
+              </button>
+            </article>
+          );
+        })}
+      </div>
+
+      <div class="draft-picks">
+        <div class="card draft-pick-group">
+          <span class="label">
+            {io ? `Le tue scelte (${draft.chosen[coloreMio].length}/3)` : `Bianco (${draft.chosen.white.length}/3)`}
+          </span>
+          <div class="draft-slots">
+            {[0, 1, 2].map((slot) => {
+              const chosenId = draft.chosen[coloreMio][slot];
+              return (
+                <span key={slot} class={`draft-slot ${chosenId ? 'is-filled' : ''}`}>
+                  {chosenId ? NOME_ABILITA[chosenId] : '—'}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+        <div class="card draft-pick-group">
+          <span class="label">
+            {io
+              ? `Scelte di ${view.seats[coloreAvversario]?.name ?? nomeColore(coloreAvversario)} (${draft.chosen[coloreAvversario].length}/3)`
+              : `Nero (${draft.chosen.black.length}/3)`}
+          </span>
+          <div class="draft-slots">
+            {[0, 1, 2].map((slot) => {
+              const chosenId = draft.chosen[coloreAvversario][slot];
+              return (
+                <span key={slot} class={`draft-slot ${chosenId ? 'is-filled' : ''}`}>
+                  {chosenId ? NOME_ABILITA[chosenId] : '—'}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 };
 
@@ -103,12 +277,17 @@ export const GamePage = ({ id }: { id: string }) => {
   const [abilityFirst, setAbilityFirst] = useState<string | null>(null);
   const [abilityRole, setAbilityRole] = useState<string | null>(null);
   const [abilitySquares, setAbilitySquares] = useState<string[]>([]);
+  const [banOrigin, setBanOrigin] = useState<string | null>(null);
+  const [banMid, setBanMid] = useState<string | null>(null);
   const socket = useRef<GameSocket | null>(null);
   const sound = useRef(new SoundPlayer());
   const seenMoves = useRef<number | null>(null);
+  const seenDraws = useRef<number | null>(null);
   const listeMosse = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
+    seenMoves.current = null;
+    seenDraws.current = null;
     const connection = new GameSocket(id, getToken(id), {
       onState: (next) => {
         setView(next);
@@ -141,12 +320,23 @@ export const GamePage = ({ id }: { id: string }) => {
     if (!variant) return null;
     const extra = view.extra;
     const replayed = replay(variant, view.moves, (initial) => {
-      if (!extra || !initial.withChosenAbilities) return initial;
-      const withChosenAbilities = initial.withChosenAbilities;
-      const white = withChosenAbilities.call(initial, 'white', extra.abilities.white.chosen);
-      return withChosenAbilities.call(white, 'black', extra.abilities.black.chosen);
+      const seeded = initial.withLenientHands ? initial.withLenientHands() : initial;
+      if (!extra || !seeded.withChosenAbilities) return seeded;
+      const withWhite = seeded.withChosenAbilities('white', extra.abilities.white.chosen);
+      return withWhite.withChosenAbilities ? withWhite.withChosenAbilities('black', extra.abilities.black.chosen) : withWhite;
     });
     if (!replayed) return null;
+    if (extra && replayed.position.withAuthoritativeHands) {
+      const synced = replayed.position.withAuthoritativeHands({
+        white: extra.abilities.white,
+        black: extra.abilities.black,
+      });
+      return {
+        ...replayed,
+        position: synced,
+        positions: [...replayed.positions.slice(0, -1), synced],
+      };
+    }
     return replayed;
   }, [view]);
 
@@ -171,12 +361,25 @@ export const GamePage = ({ id }: { id: string }) => {
     setAbilityId(null);
     setAbilityFirst(null);
     setAbilityRole(null);
+    setAbilitySquares([]);
+    setBanOrigin(null);
+    setBanMid(null);
   }, [view?.moves.length]);
 
   const io = view?.you ?? null;
   const avversario = io ? opposite(io) : null;
   const orientamento: Color = flipped ? opposite(io ?? 'white') : (io ?? 'white');
   const inCorso = view?.status === 'playing' && position !== null;
+
+  useEffect(() => {
+    if (!view || !io || !view.extra) return;
+    const myState = view.extra.abilities[io];
+    const prev = seenDraws.current;
+    seenDraws.current = myState.drawsUsed;
+    if (prev !== null && myState.drawsUsed > prev && myState.lastDrawn) {
+      setToast(`Scacco! Hai pescato ${NOME_ABILITA[myState.lastDrawn]}`);
+    }
+  }, [view?.extra?.abilities.white.drawsUsed, view?.extra?.abilities.black.drawsUsed, io]);
 
   useEffect(() => {
     if (!view) return;
@@ -218,7 +421,7 @@ export const GamePage = ({ id }: { id: string }) => {
   // quindi i click finiscono su coordinate vecchie finché non forziamo un resize per invalidarla.
   useEffect(() => {
     window.dispatchEvent(new Event('resize'));
-  }, [toast, error, status]);
+  }, [toast, error, status, view?.status]);
 
   useEffect(() => {
     if (!error) return;
@@ -227,10 +430,11 @@ export const GamePage = ({ id }: { id: string }) => {
   }, [error]);
 
   useEffect(() => {
-    if (!inCorso || view?.tc.initialMs === null) return;
+    const needsTick = (inCorso && view?.tc.initialMs !== null) || view?.status === 'draft';
+    if (!needsTick) return;
     const timer = window.setInterval(() => setTick(Date.now()), 200);
     return () => window.clearInterval(timer);
-  }, [inCorso, view?.tc.initialMs]);
+  }, [inCorso, view?.tc.initialMs, view?.status]);
 
   useEffect(() => {
     const list = listeMosse.current;
@@ -285,12 +489,18 @@ export const GamePage = ({ id }: { id: string }) => {
     setPromotion(null);
   };
 
-  const inviaAbilita = (id: AbilityId, payload: AbilityPayload) => {
-    invia({ t: 'ability', id, payload });
+  const resetAbilita = () => {
     setAbilityId(null);
     setAbilityFirst(null);
     setAbilityRole(null);
     setAbilitySquares([]);
+    setBanOrigin(null);
+    setBanMid(null);
+  };
+
+  const inviaAbilita = (id: AbilityId, payload: AbilityPayload) => {
+    invia({ t: 'ability', id, payload });
+    resetAbilita();
   };
 
   const avviaAbilita = (id: AbilityId) => {
@@ -298,10 +508,8 @@ export const GamePage = ({ id }: { id: string }) => {
       inviaAbilita(id, { type: 'none' });
       return;
     }
+    resetAbilita();
     setAbilityId(id);
-    setAbilityFirst(null);
-    setAbilityRole(null);
-    setAbilitySquares([]);
   };
 
   const orologio = (color: Color): number | null => {
@@ -387,6 +595,18 @@ export const GamePage = ({ id }: { id: string }) => {
       {error ? <div class="banner is-error">{error}</div> : null}
       {toast ? <div class="banner is-toast">{toast}</div> : null}
 
+      {view.status === 'draft' && view.draft ? (
+        <main class="game is-draft">
+          <DraftScreen
+            view={view}
+            draft={view.draft}
+            io={io}
+            tick={tick}
+            connected={status === 'open'}
+            onPick={(aid) => invia({ t: 'draftPick', id: aid })}
+          />
+        </main>
+      ) : (
       <main class="game">
         <section class="board-area">
           <PlayerRow view={view} color={orientamento === 'white' ? 'black' : 'white'} cloccando={orologio(orientamento === 'white' ? 'black' : 'white')} attivo={view.running === opposite(orientamento)} sotto={false} />
@@ -599,48 +819,66 @@ export const GamePage = ({ id }: { id: string }) => {
           {io && inCorso && position.extra && position.abilityTargets
             ? (() => {
                 const stato = position.extra.abilities[io];
-                const mano = view.extra?.abilities[io]?.hand ?? stato.hand;
+                const myView = view.extra?.abilities[io];
+                const mano = myView?.hand ?? stato.hand;
+                const drawsUsed = myView?.drawsUsed ?? stato.drawsUsed;
                 const conteggi = new Map<AbilityId, number>();
                 for (const aid of mano) conteggi.set(aid, (conteggi.get(aid) ?? 0) + 1);
                 const disponibili = [...conteggi.keys()];
-                if (abilityId === null && disponibili.length === 0) return null;
                 return (
                   <div class="card abilities">
                     <div class="moves-head">
                       <span class="label">Abilità</span>
+                      <span class="hint">
+                        Pescate {drawsUsed}/{MAX_DRAWS_PER_PLAYER}
+                        {drawsUsed >= MAX_DRAWS_PER_PLAYER ? ' · finite' : ''}
+                      </span>
                     </div>
                     {abilityId === null ? (
+                      disponibili.length === 0 ? (
+                        <p class="hint">
+                          {drawsUsed < MAX_DRAWS_PER_PLAYER
+                            ? 'Nessuna carta in mano. Dai scacco per pescarne una!'
+                            : 'Hai esaurito tutte le carte.'}
+                        </p>
+                      ) : (
                       <div class="ability-scroll">
                         {disponibili.map((aid) => {
                           const copie = conteggi.get(aid) ?? 1;
                           const modulo = ABILITIES[aid];
                           const personaggio = CHARACTERS[modulo.characterId];
                           const nomePersonaggio = personaggio?.nameByColor?.[io] ?? personaggio?.name ?? modulo.characterId;
-                          const stato3 = miaMossa ? 'is-ready' : 'is-waiting';
+                          const preview = view.abilityPreview?.[aid];
+                          const senzaBersagli = miaMossa && preview === 0;
+                          const stato3 = miaMossa && !senzaBersagli ? 'is-ready' : 'is-waiting';
                           return (
                             <div class={`ability-card ${stato3}`} key={aid}>
+                              {copie > 1 ? <span class="dup-badge">×{copie}</span> : null}
                               {personaggio ? (
                                 <div class="ability-card-portrait">
                                   <img src={characterArtUrl(io, personaggio.role, personaggio.pair)} alt={nomePersonaggio} />
                                 </div>
                               ) : null}
-                              <p class="ability-card-name">
-                                {nomePersonaggio}
-                                {copie > 1 ? ` ×${copie}` : ''}
-                              </p>
+                              <p class="ability-card-name">{nomePersonaggio}</p>
+                              {preview !== undefined ? (
+                                <span class="preview-pill">
+                                  {preview === 0 ? 'Nessun bersaglio' : `Coinvolge ${preview} ${preview === 1 ? 'pezzo' : 'pezzi'}`}
+                                </span>
+                              ) : null}
                               <p class="ability-card-desc">{NOME_ABILITA[aid]} — {modulo.text}</p>
                               <button
                                 class="use-btn"
                                 type="button"
-                                disabled={!miaMossa}
+                                disabled={!miaMossa || senzaBersagli}
                                 onClick={() => avviaAbilita(aid)}
                               >
-                                {miaMossa ? 'Attiva' : 'Non tocca a te'}
+                                {!miaMossa ? 'Non tocca a te' : senzaBersagli ? 'Nessun bersaglio' : 'Attiva'}
                               </button>
                             </div>
                           );
                         })}
                       </div>
+                      )
                     ) : (
                       <div class="ability-target">
                       <p class="hint">{nomeAbilita(abilityId, io)}</p>
@@ -651,7 +889,7 @@ export const GamePage = ({ id }: { id: string }) => {
                             {file}
                           </button>
                         ))}
-                        <button class="ghost-button" type="button" onClick={() => setAbilityId(null)}>
+                        <button class="ghost-button" type="button" onClick={resetAbilita}>
                           Annulla
                         </button>
                       </div>
@@ -662,10 +900,103 @@ export const GamePage = ({ id }: { id: string }) => {
                             {square}
                           </button>
                         ))}
-                        <button class="ghost-button" type="button" onClick={() => setAbilityId(null)}>
+                        <button class="ghost-button" type="button" onClick={resetAbilita}>
                           Annulla
                         </button>
                       </div>
+                    ) : ABILITY_PAYLOAD_KIND[abilityId] === 'banEvasion' ? (
+                      (() => {
+                        const validTriples = banEvasionPaths(position.fen, io).filter(
+                          (triple) =>
+                            position.playAction?.({
+                              kind: 'ability',
+                              id: 'ban-evasion',
+                              payload: { type: 'squares', squares: triple },
+                            }) !== null,
+                        );
+                        const origins = [...new Set(validTriples.map(([o]) => o))];
+                        const activeOrigin = banOrigin && origins.includes(banOrigin) ? banOrigin : origins.length === 1 ? origins[0]! : null;
+                        const mids = activeOrigin
+                          ? [...new Set(validTriples.filter(([o]) => o === activeOrigin).map(([, m]) => m))]
+                          : [];
+                        const finals =
+                          activeOrigin && banMid
+                            ? [...new Set(validTriples.filter(([o, m]) => o === activeOrigin && m === banMid).map(([, , f]) => f))]
+                            : [];
+                        if (validTriples.length === 0) {
+                          return (
+                            <div class="row">
+                              <p class="hint">Nessun doppio salto legale disponibile ora.</p>
+                              <button class="ghost-button" type="button" onClick={resetAbilita}>
+                                Annulla
+                              </button>
+                            </div>
+                          );
+                        }
+                        if (!activeOrigin) {
+                          return (
+                            <div class="row">
+                              <p class="hint">Scegli il cavallo di partenza:</p>
+                              {origins.map((sq) => (
+                                <button key={sq} class="ghost-button" type="button" onClick={() => setBanOrigin(sq)}>
+                                  {sq}
+                                </button>
+                              ))}
+                              <button class="ghost-button" type="button" onClick={resetAbilita}>
+                                Annulla
+                              </button>
+                            </div>
+                          );
+                        }
+                        if (!banMid) {
+                          return (
+                            <div class="row">
+                              <p class="hint">Cavallo in {activeOrigin}: scegli la prima casa libera (1° salto).</p>
+                              {mids.map((sq) => (
+                                <button key={sq} class="ghost-button" type="button" onClick={() => setBanMid(sq)}>
+                                  {sq}
+                                </button>
+                              ))}
+                              {origins.length > 1 ? (
+                                <button class="ghost-button" type="button" onClick={() => setBanOrigin(null)}>
+                                  Indietro
+                                </button>
+                              ) : null}
+                              <button class="ghost-button" type="button" onClick={resetAbilita}>
+                                Annulla
+                              </button>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div class="row">
+                            <p class="hint">
+                              {activeOrigin} → {banMid}: scegli la casa finale (2° salto, può catturare).
+                            </p>
+                            {finals.map((sq) => (
+                              <button
+                                key={sq}
+                                class="ghost-button"
+                                type="button"
+                                onClick={() =>
+                                  inviaAbilita('ban-evasion', {
+                                    type: 'squares',
+                                    squares: [activeOrigin, banMid, sq],
+                                  })
+                                }
+                              >
+                                {sq}
+                              </button>
+                            ))}
+                            <button class="ghost-button" type="button" onClick={() => setBanMid(null)}>
+                              Indietro
+                            </button>
+                            <button class="ghost-button" type="button" onClick={resetAbilita}>
+                              Annulla
+                            </button>
+                          </div>
+                        );
+                      })()
                     ) : ABILITY_PAYLOAD_KIND[abilityId] === 'squares' ? (
                       <div class="row">
                         <p class="hint">Scegli da 1 a 3 case, poi conferma.</p>
@@ -694,14 +1025,7 @@ export const GamePage = ({ id }: { id: string }) => {
                         >
                           Conferma
                         </button>
-                        <button
-                          class="ghost-button"
-                          type="button"
-                          onClick={() => {
-                            setAbilityId(null);
-                            setAbilitySquares([]);
-                          }}
-                        >
+                        <button class="ghost-button" type="button" onClick={resetAbilita}>
                           Annulla
                         </button>
                       </div>
@@ -726,14 +1050,7 @@ export const GamePage = ({ id }: { id: string }) => {
                               {square}
                             </button>
                           ))}
-                        <button
-                          class="ghost-button"
-                          type="button"
-                          onClick={() => {
-                            setAbilityId(null);
-                            setAbilityFirst(null);
-                          }}
-                        >
+                        <button class="ghost-button" type="button" onClick={resetAbilita}>
                           Annulla
                         </button>
                       </div>
@@ -756,14 +1073,7 @@ export const GamePage = ({ id }: { id: string }) => {
                             </button>
                           ))
                         )}
-                        <button
-                          class="ghost-button"
-                          type="button"
-                          onClick={() => {
-                            setAbilityId(null);
-                            setAbilityRole(null);
-                          }}
-                        >
+                        <button class="ghost-button" type="button" onClick={resetAbilita}>
                           Annulla
                         </button>
                       </div>
@@ -814,6 +1124,7 @@ export const GamePage = ({ id }: { id: string }) => {
           </p>
         </aside>
       </main>
+      )}
     </div>
   );
 };

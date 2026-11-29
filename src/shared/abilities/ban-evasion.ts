@@ -1,3 +1,4 @@
+import { parseFen } from 'chessops/fen';
 import { makeSquare, parseSquare, squareFile, squareRank } from 'chessops/util';
 import type { Board } from 'chessops/board';
 import { isZenCorner } from '../geometry.ts';
@@ -51,6 +52,20 @@ const parseTriple = (payload: AbilityPayload): [number, number, number] | null =
   const squares = payload.squares.map(parseSquare);
   if (squares.some((s) => s === undefined)) return null;
   return squares as [number, number, number];
+};
+
+/** Tutte le terne [origine, intermedia, finale] candidate per un colore dato il FEN. */
+export const banEvasionPaths = (fen: string, color: Color): Array<[string, string, string]> => {
+  const parsed = parseFen(fen);
+  if (parsed.isErr) return [];
+  const board = parsed.value.board;
+  const out: Array<[string, string, string]> = [];
+  for (const knight of board.knight.intersect(board[color])) {
+    for (const [origin, mid, final] of doubleJumpsFrom(board, color, knight)) {
+      out.push([makeSquare(origin), makeSquare(mid), makeSquare(final)]);
+    }
+  }
+  return out;
 };
 
 /** #13 Ban evasion (Vnder, Cavallo): il cavallo fa due salti nello stesso turno, cattura solo con il secondo. */

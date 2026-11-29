@@ -39,10 +39,12 @@ const recordCapturedOwn = (before: Board, after: Board, extra: DiscepoliExtraSta
 class DiscepoliPosition implements Position {
   private readonly pos: Chess;
   private readonly extraState: DiscepoliExtraState;
+  private readonly lenientHands: boolean;
 
-  constructor(pos: Chess, extraState: DiscepoliExtraState) {
+  constructor(pos: Chess, extraState: DiscepoliExtraState, lenientHands = false) {
     this.pos = pos;
     this.extraState = extraState;
+    this.lenientHands = lenientHands;
   }
 
   get turn(): Color {
@@ -94,7 +96,7 @@ class DiscepoliPosition implements Position {
     const san = makeSanAndPlay(next, move);
     const extraDraft = cloneExtra(this.extraState);
     recordCapturedOwn(beforeBoard, next.board, extraDraft);
-    return { position: new DiscepoliPosition(next, extraDraft), uci: makeUci(move), san, capture };
+    return { position: new DiscepoliPosition(next, extraDraft, this.lenientHands), uci: makeUci(move), san, capture };
   }
 
   playAction(action: Action): Played | null {
@@ -139,7 +141,7 @@ class DiscepoliPosition implements Position {
     const unique = [...new Set(abilities)].filter((id): id is AbilityId => id in ABILITIES).slice(0, 3);
     const extraDraft = cloneExtra(this.extraState);
     extraDraft.abilities[color] = { chosen: unique, hand: [...unique], drawsUsed: 0, lastDrawn: null };
-    return new DiscepoliPosition(this.pos, extraDraft);
+    return new DiscepoliPosition(this.pos, extraDraft, this.lenientHands);
   }
 
   /** Pesca una carta abilità per `color` (scacco dato); null se ha già esaurito le pescate. */
@@ -150,14 +152,32 @@ class DiscepoliPosition implements Position {
     extraDraft.abilities[color].hand.push(id);
     extraDraft.abilities[color].drawsUsed += 1;
     extraDraft.abilities[color].lastDrawn = id;
-    return new DiscepoliPosition(this.pos, extraDraft);
+    return new DiscepoliPosition(this.pos, extraDraft, this.lenientHands);
+  }
+
+  withLenientHands(): Position {
+    return new DiscepoliPosition(this.pos, this.extraState, true);
+  }
+
+  withAuthoritativeHands(
+    hands: Partial<Record<Color, { hand?: AbilityId[]; drawsUsed?: number; lastDrawn?: AbilityId | null }>>,
+  ): Position {
+    const extraDraft = cloneExtra(this.extraState);
+    for (const side of ['white', 'black'] as const) {
+      const patch = hands[side];
+      if (!patch) continue;
+      if (patch.hand) extraDraft.abilities[side].hand = [...patch.hand];
+      if (patch.drawsUsed !== undefined) extraDraft.abilities[side].drawsUsed = patch.drawsUsed;
+      if (patch.lastDrawn !== undefined) extraDraft.abilities[side].lastDrawn = patch.lastDrawn;
+    }
+    return new DiscepoliPosition(this.pos, extraDraft, this.lenientHands);
   }
 
   private applyAbility(id: AbilityId, payload: AbilityPayload): Played | null {
     const color = this.turn;
     const state = this.extraState.abilities[color];
     const handIndex = state.hand.indexOf(id);
-    if (handIndex === -1) return null;
+    if (handIndex === -1 && !this.lenientHands) return null;
     const module = ABILITIES[id];
     if (!module) return null;
     const queryCtx = { board: this.pos.board, extra: this.extraState, color };
@@ -165,7 +185,7 @@ class DiscepoliPosition implements Position {
 
     const setup = this.pos.toSetup();
     const extraDraft = cloneExtra(this.extraState);
-    extraDraft.abilities[color].hand.splice(handIndex, 1);
+    if (handIndex !== -1) extraDraft.abilities[color].hand.splice(handIndex, 1);
     const label = module.apply({ board: setup.board, extra: extraDraft, color }, payload);
     recordCapturedOwn(this.pos.board, setup.board, extraDraft);
 
@@ -179,7 +199,13 @@ class DiscepoliPosition implements Position {
     // Vietato lo stallo collaterale: un'abilità non può lasciare l'avversario senza
     // mosse legali e senza scacco, altrimenti chi sta perdendo potrebbe forzare la patta.
     if (!result.value.isCheck() && result.value.isStalemate()) return null;
-    return { position: new DiscepoliPosition(result.value, extraDraft), uci: '--', san: '--', capture: false, label };
+    return {
+      position: new DiscepoliPosition(result.value, extraDraft, this.lenientHands),
+      uci: '--',
+      san: '--',
+      capture: false,
+      label,
+    };
   }
 
   outcome(): Outcome | null {

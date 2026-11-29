@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { banEvasionPaths } from '../src/shared/abilities/ban-evasion.ts';
 import { discepoli, discepoliFromFen } from '../src/shared/discepoli.ts';
-import { initialExtraState, MAX_DRAWS_PER_PLAYER } from '../src/shared/discepoli-types.ts';
+import { encodeAbilityAction, initialExtraState, MAX_DRAWS_PER_PLAYER } from '../src/shared/discepoli-types.ts';
+import { replay } from '../src/shared/variant.ts';
 import type { AbilityId } from '../src/shared/discepoli-types.ts';
 
 describe('motore Discepoli', () => {
@@ -289,5 +291,38 @@ describe('motore Discepoli', () => {
     expect(
       thirdTurn.position.playAction!({ kind: 'ability', id: 'rivolta', payload: { type: 'squares', squares: ['c2'] } }),
     ).toBeNull();
+  });
+
+  it('replay client con withLenientHands + withAuthoritativeHands non si blocca con carte pescate e doppioni', () => {
+    const moves = [
+      encodeAbilityAction('rivolta', { type: 'squares', squares: ['a2'] }),
+      'e7e5',
+      // Il bianco gioca una seconda copia di rivolta (pescata su scacco) e poi fuori-dai-piedi (mai scelta in draft).
+      encodeAbilityAction('rivolta', { type: 'squares', squares: ['b2'] }),
+      'd7d5',
+      encodeAbilityAction('fuori-dai-piedi', { type: 'none' }),
+    ];
+
+    // Modalità server rigorosa: senza lenientHands rifiuta la carta non presente nelle 3 chosen.
+    const strict = replay(discepoli, moves, (initial) =>
+      initial.withChosenAbilities!('white', ['rivolta']).withChosenAbilities!('black', ['ronin']),
+    );
+    expect(strict).toBeNull();
+
+    // Modalità client: accetta la cronologia delle carte pescate e riallinea la mano reale dal server.
+    const lenient = replay(discepoli, moves, (initial) =>
+      initial.withLenientHands!().withChosenAbilities!('white', ['rivolta']).withChosenAbilities!('black', ['ronin']),
+    );
+    expect(lenient).not.toBeNull();
+    const synced = lenient!.position.withAuthoritativeHands!({
+      black: { hand: ['ronin', 'manda-la-mappa'], drawsUsed: 1, lastDrawn: 'manda-la-mappa' },
+    });
+    expect(synced.extra!.abilities.black.hand).toEqual(['ronin', 'manda-la-mappa']);
+    expect(synced.abilityTargets!('manda-la-mappa').length).toBeGreaterThan(0);
+  });
+
+  it('banEvasionPaths restituisce terne [origine, intermedia, finale] valide', () => {
+    const paths = banEvasionPaths('4k3/8/8/8/3n4/8/8/N3K3 w - - 0 1', 'white');
+    expect(paths).toContainEqual(['a1', 'b3', 'd4']);
   });
 });

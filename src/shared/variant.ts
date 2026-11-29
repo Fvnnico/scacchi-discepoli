@@ -64,6 +64,12 @@ export interface Position {
   withChosenAbilities?(color: Color, abilities: AbilityId[]): Position;
   /** Aggiunge una carta abilità pescata alla mano di `color`; null se ha esaurito le pescate. */
   drawCard?(color: Color, id: AbilityId): Position | null;
+  /** Modalità client-only per replay(): accetta abilità giocate anche se arrivate da pescate segrete. */
+  withLenientHands?(): Position;
+  /** Riallinea mano e pescate di ciascun colore con i campi autoritativi inviati dal server. */
+  withAuthoritativeHands?(
+    hands: Partial<Record<Color, { hand?: AbilityId[]; drawsUsed?: number; lastDrawn?: AbilityId | null }>>,
+  ): Position;
 }
 
 export interface Variant {

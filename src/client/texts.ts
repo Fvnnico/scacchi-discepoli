@@ -35,6 +35,9 @@ export const ERRORI: Record<string, string> = {
   partita_inesistente: 'Questa partita non esiste (o è scaduta).',
   troppe_partite: 'Hai creato troppe partite. Riprova più tardi.',
   creazione_fallita: 'Non riesco a creare la partita. Riprova.',
+  bozza_non_attiva: 'La bozza delle abilità non è attiva.',
+  abilita_non_disponibile: 'Questa abilità non è disponibile.',
+  abilita_illegale: 'Non puoi usare questa abilità su quel bersaglio.',
 };
 
 export const MOTIVI: Record<string, string> = {
