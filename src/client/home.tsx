@@ -8,6 +8,7 @@ import { navigate } from './app.tsx';
 import { characterArtUrl } from './pieceIdentity.ts';
 import { saveName, saveToken, getName } from './storage.ts';
 import { ERRORI, NOME_ABILITA, NOME_RUOLO, nomeColore } from './texts.ts';
+import { ThemePicker } from './themePicker.tsx';
 import { useEffect, useState } from 'preact/hooks';
 
 type ColoreScelta = 'white' | 'random' | 'black';
@@ -255,9 +256,12 @@ export const Home = () => {
         <span class="wordmark">
           Scacchi dei <span class="accent">Discepoli</span>
         </span>
-        <button class="ghost" onClick={() => navigate('/lobby')}>
-          Stanze aperte
-        </button>
+        <div class="topbar-actions">
+          <ThemePicker />
+          <button class="ghost" onClick={() => navigate('/lobby')}>
+            Stanze aperte
+          </button>
+        </div>
       </header>
       <main class="home">
         <section class="hero">

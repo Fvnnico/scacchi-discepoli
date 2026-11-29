@@ -18,6 +18,7 @@ import { characterArtUrl, computeIdentities, pieceArtUrl, squaresChanged } from 
 import { SoundPlayer } from './sound.ts';
 import { getName, getToken, saveName, saveToken } from './storage.ts';
 import { ERRORI, formatClock, NOME_ABILITA, nomeColore, risultato, tempoLabel } from './texts.ts';
+import { ThemePicker } from './themePicker.tsx';
 
 /** Forma del bersaglio richiesto da ciascuna abilità, solo per decidere quale selettore mostrare nel pannello. */
 const ABILITY_PAYLOAD_KIND: Record<
@@ -586,9 +587,12 @@ export const GamePage = ({ id }: { id: string }) => {
           ←
         </button>
         <span class="wordmark small">Scacchi dei Discepoli</span>
-        <button class="ghost" type="button" onClick={() => setFlipped((value) => !value)} aria-label="Gira la scacchiera">
-          ⇅
-        </button>
+        <div class="topbar-actions">
+          <ThemePicker />
+          <button class="ghost" type="button" onClick={() => setFlipped((value) => !value)} aria-label="Gira la scacchiera">
+            ⇅
+          </button>
+        </div>
       </header>
 
       {status !== 'open' ? <div class="banner">{ERRORI.connessione}</div> : null}

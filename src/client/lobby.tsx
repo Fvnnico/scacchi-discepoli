@@ -4,6 +4,7 @@ import { TIME_CONTROLS } from '../shared/timecontrols.ts';
 import { VARIANTS } from '../shared/variants.ts';
 import { navigate, gameUrl } from './app.tsx';
 import { CreateForm } from './home.tsx';
+import { ThemePicker } from './themePicker.tsx';
 import { useEffect, useState } from 'preact/hooks';
 
 type Tab = 'aperte' | 'crea' | 'in-corso';
@@ -104,6 +105,7 @@ export const Lobby = () => {
           ← Home
         </button>
         <span class="wordmark">Lobby</span>
+        <ThemePicker />
       </header>
       <main class="home">
         <div class="lobby-head">

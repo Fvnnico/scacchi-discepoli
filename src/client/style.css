@@ -12,11 +12,174 @@
   --ink: #120a06;
   --ok: #4f7a3b;
   --board-light: #ece0c8;
-  --board-dark: #b07f4f;
+  --board-dark: #4a3423;
+  --bg-glow: rgba(210, 158, 60, 0.16);
+  --bg-stripe: rgba(0, 0, 0, 0.05);
+  --text-on-bg: #f6efdc;
+  --text-muted-on-bg: rgba(236, 224, 200, 0.72);
+  --chip-on-bg: rgba(236, 224, 200, 0.12);
+  --chip-border-on-bg: rgba(236, 224, 200, 0.28);
+  --dot-core: rgba(210, 158, 60, 0.96);
+  --dot-ring: rgba(18, 10, 6, 0.58);
+  --capture-inner: rgba(210, 158, 60, 0.92);
+  --capture-outer: rgba(161, 48, 44, 0.9);
   --radius: 18px;
   --font-ui: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-display: 'Fredoka', 'Nunito', system-ui, sans-serif;
   color-scheme: dark;
+}
+
+/* -------- temi visivi selezionabili dal vivo -------- */
+:root[data-theme='impero'] {
+  --cream: #efe6d4;
+  --cream-2: #faf4e7;
+  --brown: #243554;
+  --brown-deep: #101728;
+  --red: #9e2430;
+  --red-deep: #65141e;
+  --brass: #e5b94c;
+  --brass-deep: #9f751d;
+  --ink: #090e1a;
+  --board-light: #efe6d4;
+  --board-dark: #2c3e5e;
+  --bg-glow: rgba(229, 185, 76, 0.2);
+  --text-on-bg: #faf4e7;
+  --text-muted-on-bg: rgba(239, 230, 212, 0.74);
+  --dot-core: rgba(229, 185, 76, 0.96);
+  --dot-ring: rgba(9, 14, 26, 0.62);
+  --capture-inner: rgba(229, 185, 76, 0.94);
+  --capture-outer: rgba(158, 36, 48, 0.92);
+}
+
+:root[data-theme='cgi-neon'] {
+  --cream: #e4eaf2;
+  --cream-2: #f4f7fb;
+  --brown: #1e2433;
+  --brown-deep: #0d0e14;
+  --red: #e63946;
+  --red-deep: #9d1725;
+  --brass: #38bdf8;
+  --brass-deep: #0284c7;
+  --ink: #06070b;
+  --board-light: #d8dfe8;
+  --board-dark: #252b37;
+  --bg-glow: rgba(230, 57, 70, 0.18);
+  --text-on-bg: #f4f7fb;
+  --text-muted-on-bg: rgba(216, 223, 232, 0.72);
+  --dot-core: rgba(56, 189, 248, 0.96);
+  --dot-ring: rgba(6, 7, 11, 0.68);
+  --capture-inner: rgba(56, 189, 248, 0.92);
+  --capture-outer: rgba(230, 57, 70, 0.95);
+}
+
+:root[data-theme='smeraldo'] {
+  --cream: #eeebd9;
+  --cream-2: #f7f5ea;
+  --brown: #234736;
+  --brown-deep: #102119;
+  --red: #b23a32;
+  --red-deep: #751f1a;
+  --brass: #e0a93a;
+  --brass-deep: #996d1a;
+  --ink: #09140e;
+  --board-light: #eeeed2;
+  --board-dark: #4e7a51;
+  --bg-glow: rgba(78, 122, 81, 0.24);
+  --text-on-bg: #f7f5ea;
+  --text-muted-on-bg: rgba(238, 235, 217, 0.74);
+  --dot-core: rgba(224, 169, 58, 0.96);
+  --dot-ring: rgba(9, 20, 14, 0.6);
+  --capture-inner: rgba(224, 169, 58, 0.94);
+  --capture-outer: rgba(178, 58, 50, 0.92);
+}
+
+:root[data-theme='trullo'] {
+  --cream: #f1e7d7;
+  --cream-2: #faf4ea;
+  --brown: #324461;
+  --brown-deep: #1d2436;
+  --red: #c2553a;
+  --red-deep: #85311e;
+  --brass: #e8a75a;
+  --brass-deep: #a46825;
+  --ink: #111521;
+  --board-light: #f1e7d7;
+  --board-dark: #9c563b;
+  --bg-glow: rgba(232, 167, 90, 0.2);
+  --text-on-bg: #faf4ea;
+  --text-muted-on-bg: rgba(241, 231, 215, 0.75);
+  --dot-core: rgba(42, 118, 178, 0.95);
+  --dot-ring: rgba(250, 244, 234, 0.85);
+  --capture-inner: rgba(232, 167, 90, 0.94);
+  --capture-outer: rgba(42, 118, 178, 0.92);
+}
+
+:root[data-theme='sakura'] {
+  --cream: #f4e6ec;
+  --cream-2: #fcf4f7;
+  --brown: #352348;
+  --brown-deep: #171124;
+  --red: #c93b6b;
+  --red-deep: #851d42;
+  --brass: #f0b878;
+  --brass-deep: #ad763a;
+  --ink: #0f0a18;
+  --board-light: #f3e3ea;
+  --board-dark: #4f3354;
+  --bg-glow: rgba(232, 121, 168, 0.2);
+  --text-on-bg: #fcf4f7;
+  --text-muted-on-bg: rgba(244, 230, 236, 0.74);
+  --dot-core: rgba(232, 121, 168, 0.96);
+  --dot-ring: rgba(15, 10, 24, 0.62);
+  --capture-inner: rgba(240, 184, 120, 0.94);
+  --capture-outer: rgba(201, 59, 107, 0.94);
+}
+
+:root[data-theme='pergamena'] {
+  --cream: #f8f1e1;
+  --cream-2: #fffaf0;
+  --brown: #6c4d35;
+  --brown-deep: #2b1d12;
+  --bg-page: #e6d9be;
+  --red: #9e2a2b;
+  --red-deep: #6b1819;
+  --brass: #c9922c;
+  --brass-deep: #8d6114;
+  --ink: #24170e;
+  --board-light: #f5ead3;
+  --board-dark: #9b6e43;
+  --bg-glow: rgba(158, 42, 43, 0.08);
+  --bg-stripe: rgba(36, 23, 14, 0.035);
+  --text-on-bg: #24170e;
+  --text-muted-on-bg: rgba(36, 23, 14, 0.72);
+  --chip-on-bg: rgba(36, 23, 14, 0.08);
+  --chip-border-on-bg: rgba(36, 23, 14, 0.25);
+  --dot-core: rgba(158, 42, 43, 0.94);
+  --dot-ring: rgba(255, 250, 240, 0.85);
+  --capture-inner: rgba(201, 146, 44, 0.94);
+  --capture-outer: rgba(158, 42, 43, 0.92);
+  color-scheme: light;
+}
+
+:root[data-theme='ossidiana'] {
+  --cream: #dfe5ee;
+  --cream-2: #f1f5fa;
+  --brown: #1e2330;
+  --brown-deep: #0b0c10;
+  --red: #8b5cf6;
+  --red-deep: #5b21b6;
+  --brass: #2dd4bf;
+  --brass-deep: #0f766e;
+  --ink: #050608;
+  --board-light: #cfd6e0;
+  --board-dark: #2a303c;
+  --bg-glow: rgba(139, 92, 246, 0.2);
+  --text-on-bg: #f1f5fa;
+  --text-muted-on-bg: rgba(207, 214, 224, 0.72);
+  --dot-core: rgba(45, 212, 191, 0.96);
+  --dot-ring: rgba(5, 6, 8, 0.65);
+  --capture-inner: rgba(45, 212, 191, 0.94);
+  --capture-outer: rgba(139, 92, 246, 0.94);
 }
 
 * {
@@ -32,10 +195,10 @@ body {
 body {
   min-height: 100dvh;
   background:
-    radial-gradient(120% 70% at 50% -10%, rgba(210, 158, 60, 0.16), transparent 60%),
-    repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.05) 0 2px, transparent 2px 26px),
-    var(--brown-deep);
-  color: var(--cream-2);
+    radial-gradient(120% 70% at 50% -10%, var(--bg-glow), transparent 60%),
+    repeating-linear-gradient(135deg, var(--bg-stripe) 0 2px, transparent 2px 26px),
+    var(--bg-page, var(--brown-deep));
+  color: var(--text-on-bg);
   font-family: var(--font-ui);
   font-size: 16px;
   line-height: 1.5;
@@ -72,6 +235,14 @@ input {
   justify-content: space-between;
   gap: 10px;
   min-height: 36px;
+  position: relative;
+  z-index: 30;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .wordmark {
@@ -79,7 +250,7 @@ input {
   font-weight: 700;
   font-size: 1.1rem;
   letter-spacing: 0.015em;
-  color: var(--cream);
+  color: var(--text-on-bg);
 }
 
 .wordmark .accent {
@@ -88,7 +259,7 @@ input {
 
 .wordmark.small {
   font-size: 0.95rem;
-  color: rgba(236, 224, 200, 0.75);
+  color: var(--text-muted-on-bg);
 }
 
 .ghost {
@@ -136,7 +307,7 @@ input {
   line-height: 1.1;
   margin: 0;
   letter-spacing: -0.01em;
-  color: var(--cream);
+  color: var(--text-on-bg);
 }
 
 .lede .accent {
@@ -169,7 +340,7 @@ input {
   gap: 16px;
   padding: 18px;
   background: var(--cream);
-  color: var(--brown-deep);
+  color: var(--ink);
   border: 3px solid var(--ink);
   border-radius: var(--radius);
   box-shadow: 0 6px 0 rgba(18, 10, 6, 0.35), 0 10px 18px rgba(0, 0, 0, 0.25);
@@ -201,7 +372,7 @@ input {
 .section-title {
   font-family: var(--font-display);
   font-weight: 700;
-  color: var(--cream);
+  color: var(--text-on-bg);
   font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -526,12 +697,6 @@ legend.label {
 
 .cg-wrap cg-board {
   background-color: var(--board-light);
-}
-
-/* Chessground mette le sue classi (cg-wrap, orientation-*, manipulable) sullo
-   stesso div a cui applichiamo "board theme-*": serve il selettore composto
-   (senza spazio) qui sotto, non ".theme-discepoli .cg-wrap" (discendente). */
-.board.theme-discepoli cg-board {
   background-image: repeating-conic-gradient(var(--board-dark) 0% 25%, var(--board-light) 0% 50%);
   background-size: 25% 25%;
 }
@@ -544,14 +709,13 @@ legend.label {
   background-color: rgba(210, 158, 60, 0.4);
 }
 
-/* Anteprima delle mosse: pallino ottone con bordo scuro sulle case libere e
-   anello ottone/rosso sulle catture, ben leggibili sia sulle case chiare (#ece0c8)
-   sia sulle case scure (#4a3423) di entrambe le modalità. */
+/* Anteprima delle mosse: pallino ad alto contrasto con bordo su case libere e
+   anello bicolore sulle catture, leggibili su entrambi i colori in tutti gli 8 temi. */
 .cg-wrap square.move-dest {
   background: radial-gradient(
     circle,
-    rgba(210, 158, 60, 0.96) 0% 18%,
-    rgba(18, 10, 6, 0.58) 19% 25%,
+    var(--dot-core) 0% 18%,
+    var(--dot-ring) 19% 25%,
     transparent 26%
   );
 }
@@ -559,8 +723,8 @@ legend.label {
 .cg-wrap square.oc.move-dest {
   background: radial-gradient(
     transparent 0% 64%,
-    rgba(210, 158, 60, 0.92) 65% 78%,
-    rgba(161, 48, 44, 0.9) 79% 88%,
+    var(--capture-inner) 65% 78%,
+    var(--capture-outer) 79% 88%,
     transparent 89%
   );
 }
@@ -992,7 +1156,7 @@ legend.label {
 
 .ability-card.is-ready {
   border-color: var(--brass);
-  box-shadow: 0 0 0 2.5px rgba(210, 158, 60, 0.4), 0 6px 0 rgba(18, 10, 6, 0.45), 0 12px 20px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--brass) 42%, transparent), 0 6px 0 rgba(18, 10, 6, 0.45), 0 12px 20px rgba(0, 0, 0, 0.32);
 }
 
 .ability-card.is-used {
@@ -1717,6 +1881,194 @@ legend.label {
   .cast-scroll {
     grid-template-columns: repeat(3, 1fr);
   }
+}
+
+/* -------- selettore temi nella topbar -------- */
+.theme-picker {
+  position: relative;
+}
+
+.theme-trigger {
+  gap: 7px;
+  font-family: var(--font-display);
+  font-size: 13.5px;
+}
+
+.theme-trigger-label {
+  display: none;
+}
+
+@media (min-width: 520px) {
+  .theme-trigger-label {
+    display: inline;
+  }
+}
+
+.mini-swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid var(--ink);
+  background-image: repeating-conic-gradient(var(--sw-dark) 0% 25%, var(--sw-light) 0% 50%);
+  background-size: 100% 100%;
+  box-shadow: 0 0 0 1.5px var(--sw-accent);
+  flex: none;
+}
+
+.theme-popover.card {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(340px, calc(100vw - 28px));
+  padding: 14px;
+  gap: 10px;
+  z-index: 60;
+  box-shadow: 0 10px 0 rgba(18, 10, 6, 0.42), 0 18px 34px rgba(0, 0, 0, 0.45);
+}
+
+.theme-popover-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.theme-popover-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  max-height: 62dvh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 12px;
+  border: 2px solid rgba(18, 10, 6, 0.22);
+  background: var(--cream-2);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 100ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.theme-option:hover {
+  transform: translateY(-1px);
+  border-color: var(--ink);
+}
+
+.theme-option.is-selected {
+  border-color: var(--red);
+  box-shadow: 0 0 0 2px rgba(210, 158, 60, 0.38);
+}
+
+.theme-preview {
+  position: relative;
+  width: 42px;
+  height: 34px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--sw-bg);
+  border: 2px solid var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.theme-preview-board {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.45);
+  background-image: repeating-conic-gradient(var(--sw-dark) 0% 25%, var(--sw-light) 0% 50%);
+  background-size: 100% 100%;
+}
+
+.theme-preview-dot {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sw-accent);
+  border: 1.5px solid var(--ink);
+}
+
+.theme-option-text {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.theme-option-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.15;
+}
+
+.theme-option-tag {
+  font-size: 11px;
+  opacity: 0.72;
+  line-height: 1.2;
+}
+
+.theme-check {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--red);
+  color: var(--cream-2);
+  border: 1.5px solid var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+/* -------- contrasti sicuri per temi chiari (Pergamena Antica) -------- */
+:root[data-theme='pergamena'] .hero p.sub,
+:root[data-theme='pergamena'] .cta-sub,
+:root[data-theme='pergamena'] .footer,
+:root[data-theme='pergamena'] .footer-note,
+:root[data-theme='pergamena'] .lobby-head p,
+:root[data-theme='pergamena'] .spectator-note,
+:root[data-theme='pergamena'] .turn-line,
+:root[data-theme='pergamena'] .hand-label {
+  color: var(--text-muted-on-bg);
+}
+
+:root[data-theme='pergamena'] .lobby-head h1,
+:root[data-theme='pergamena'] .hand-meta,
+:root[data-theme='pergamena'] .turn-line.is-mine {
+  color: var(--text-on-bg);
+}
+
+:root[data-theme='pergamena'] .hand-meta {
+  background: var(--chip-on-bg);
+  border-color: var(--chip-border-on-bg);
+}
+
+:root[data-theme='pergamena'] .hand-draws-pill {
+  color: var(--red-deep);
+  background: rgba(158, 42, 43, 0.1);
+  border-color: rgba(158, 42, 43, 0.35);
 }
 
 @media (prefers-reduced-motion: reduce) {
