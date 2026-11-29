@@ -5,6 +5,5 @@ export const deso: CharacterDef = {
   name: 'Deso',
   role: 'rook',
   pair: 'standard',
-  // Nessuna abilità propria nella fase B (arriverà in una fase successiva).
-  abilityIds: [],
+  abilityIds: ['manda-la-mappa'],
 };

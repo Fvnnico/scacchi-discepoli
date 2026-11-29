@@ -37,6 +37,12 @@ const parseAbilityPayload = (value: unknown): AbilityPayload | null => {
       return typeof p.a === 'string' && typeof p.b === 'string' && p.a.length <= 2 && p.b.length <= 2
         ? { type: 'squarePair', a: p.a, b: p.b }
         : null;
+    case 'squares':
+      return Array.isArray(p.squares) &&
+        p.squares.length <= 3 &&
+        p.squares.every((square) => typeof square === 'string' && square.length <= 2)
+        ? { type: 'squares', squares: p.squares as string[] }
+        : null;
     case 'file':
       return typeof p.file === 'string' && p.file.length === 1 ? { type: 'file', file: p.file } : null;
     case 'roleAndSquare':
@@ -73,6 +79,10 @@ const parse = (raw: string): ClientMessage | null => {
       const payload = parseAbilityPayload(message.payload);
       return payload ? { t: 'ability', id: message.id as AbilityId, payload } : null;
     }
+    case 'draftPick':
+      return typeof message.id === 'string' && Object.hasOwn(ABILITIES, message.id)
+        ? { t: 'draftPick', id: message.id as AbilityId }
+        : null;
     case 'draw':
     case 'takeback':
     case 'rematch': {
@@ -221,6 +231,9 @@ export class Hub {
       case 'ability':
         error = game.act(color, message.id, message.payload, now);
         break;
+      case 'draftPick':
+        error = game.draftPick(color, message.id, now);
+        break;
       case 'resign':
         error = game.resign(color, now);
         break;
@@ -343,7 +356,8 @@ export class Hub {
   tick(): void {
     const now = this.now();
     for (const game of this.store.all()) {
-      if (game.settle(now)) this.broadcast(game);
+      const changed = game.settle(now) || game.settleDraft(now);
+      if (changed) this.broadcast(game);
     }
   }
 

@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { ABANDON_MS, Game } from '../src/server/game.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { ABANDON_MS, DRAFT_PICK_MS, Game } from '../src/server/game.ts';
 import { classicFromFen } from '../src/shared/classic.ts';
 import { fakeClock, newGame, play } from './helpers.ts';
+
+const newDiscepoli = (clock = fakeClock(), id = 'bbbbbbbbb'): Game => {
+  const game = new Game({ id, variantId: 'discepoli', theme: 'classico', tcId: '10+0', createdAt: clock.now() });
+  game.join('Anna', 'token-white', clock.now());
+  game.join('Bruno', 'token-black', clock.now());
+  return game;
+};
 
 const foolsMate = ['f2f3', 'e7e5', 'g2g4', 'd8h4'];
 
@@ -184,5 +191,77 @@ describe('partita', () => {
     clock.advance(1_000);
     expect(game.clockOf('white', clock.now())).toBe(299_000);
     expect(game.clockOf('black', clock.now())).toBe(300_000);
+  });
+});
+
+describe('bozza delle abilità (Discepoli)', () => {
+  it('comincia una bozza alternata 1-2-2-1 quando si siedono due giocatori', () => {
+    const clock = fakeClock();
+    const game = newDiscepoli(clock);
+    expect(game.status()).toBe('draft');
+    expect(game.clockOf('white', clock.now())).toBe(600_000);
+    const view = game.viewFor('white', clock.now());
+    expect(view.draft?.order).toEqual(['white', 'black', 'black', 'white', 'white', 'black']);
+    expect(view.draft?.index).toBe(0);
+    expect(view.draft?.turn).toBe('white');
+    expect(view.draft?.available).toHaveLength(9);
+    expect(view.draft?.chosen).toEqual({ white: [], black: [] });
+    expect(view.draft?.deadline).toBe(clock.now() + DRAFT_PICK_MS);
+  });
+
+  it('rifiuta scelte fuori turno o già prese, e avvia la partita a bozza completa', () => {
+    const clock = fakeClock();
+    const game = newDiscepoli(clock);
+
+    expect(game.draftPick('black', 'ronin', clock.now())).toBe('non_e_il_tuo_turno');
+    expect(game.draftPick('white', 'rivolta', clock.now())).toBeNull();
+    expect(game.draftPick('white', 'purga-purga', clock.now())).toBe('non_e_il_tuo_turno');
+    expect(game.draftPick('black', 'rivolta', clock.now())).toBe('abilita_non_disponibile');
+    expect(game.draftPick('black', 'ronin', clock.now())).toBeNull();
+    expect(game.draftPick('black', 'comunicato-in-maiuscolo', clock.now())).toBeNull();
+    expect(game.status()).toBe('draft');
+    expect(game.draftPick('white', 'purga-purga', clock.now())).toBeNull();
+    expect(game.draftPick('white', 'al-patibolo', clock.now())).toBeNull();
+    expect(game.status()).toBe('draft');
+    expect(game.draftPick('black', 'governo-fantoccio', clock.now())).toBeNull();
+
+    expect(game.status()).toBe('playing');
+    expect(game.draftAvailable().sort()).toEqual(['ban-evasion', 'fuori-dai-piedi', 'manda-la-mappa'].sort());
+    const view = game.viewFor(null, clock.now());
+    expect(view.draft).toBeUndefined();
+    expect(view.extra?.abilities.white.chosen).toEqual(['rivolta', 'purga-purga', 'al-patibolo']);
+    expect(view.extra?.abilities.black.chosen).toEqual(['ronin', 'comunicato-in-maiuscolo', 'governo-fantoccio']);
+    expect(game.clocks.white).toBe(600_000);
+  });
+
+  it('pesca a caso se il tempo per scegliere scade', () => {
+    const clock = fakeClock();
+    const game = newDiscepoli(clock);
+    clock.advance(DRAFT_PICK_MS);
+    expect(game.settleDraft(clock.now())).toBe(true);
+    expect(game.draftChosen.white).toHaveLength(1);
+    expect(game.settleDraft(clock.now())).toBe(false);
+
+    expect(game.draftPick('black', game.draftAvailable()[0]!, clock.now())).toBeNull();
+    expect(game.draftChosen.black).toHaveLength(1);
+  });
+
+  it('con DISCEPOLI_AUTO_DRAFT completa la bozza all istante con scelte deterministiche', async () => {
+    vi.resetModules();
+    process.env.DISCEPOLI_AUTO_DRAFT = '1';
+    try {
+      const { Game: AutoDraftGame } = await import('../src/server/game.ts');
+      const clock = fakeClock();
+      const game = new AutoDraftGame({ id: 'ccccccccc', variantId: 'discepoli', theme: 'classico', tcId: '10+0', createdAt: clock.now() });
+      game.join('Anna', 'token-white', clock.now());
+      game.join('Bruno', 'token-black', clock.now());
+      expect(game.status()).toBe('playing');
+      const view = game.viewFor(null, clock.now());
+      expect(view.extra?.abilities.white.chosen).toEqual(['rivolta', 'purga-purga', 'al-patibolo']);
+      expect(view.extra?.abilities.black.chosen).toEqual(['ronin', 'comunicato-in-maiuscolo', 'governo-fantoccio']);
+    } finally {
+      delete process.env.DISCEPOLI_AUTO_DRAFT;
+      vi.resetModules();
+    }
   });
 });

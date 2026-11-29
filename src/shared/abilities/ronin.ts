@@ -42,4 +42,8 @@ export const ronin: AbilityModule = {
     ctx.board.set(sq, { color: ctx.color, role: 'pawn' });
     return `Ronin — rinasce come pedone su ${payload.square}`;
   },
+
+  previewCount(ctx: AbilityQueryContext): number {
+    return ctx.extra.capturedOwn[ctx.color].filter(r => r !== 'queen').length;
+  },
 };

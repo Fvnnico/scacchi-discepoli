@@ -22,6 +22,31 @@ export const neighbors = (square: string): string[] => {
   return out;
 };
 
+/** Le 4 traiettorie in linea retta (su/giù/sinistra/destra) da una casa, dalla più vicina alla più lontana. */
+export const straightRays = (square: string): string[][] => {
+  const sq = parseSquare(square);
+  if (sq === undefined) return [];
+  const file = squareFile(sq);
+  const rank = squareRank(sq);
+  const directions: Array<[number, number]> = [
+    [0, 1],
+    [0, -1],
+    [1, 0],
+    [-1, 0],
+  ];
+  return directions.map(([df, dr]) => {
+    const ray: string[] = [];
+    let f = file + df;
+    let r = rank + dr;
+    while (f >= 0 && f <= 7 && r >= 0 && r <= 7) {
+      ray.push('abcdefgh'[f]! + String(r + 1));
+      f += df;
+      r += dr;
+    }
+    return ray;
+  });
+};
+
 export const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'] as const;
 export type File = (typeof FILES)[number];
 
