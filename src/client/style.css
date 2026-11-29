@@ -544,19 +544,29 @@ legend.label {
   background-color: rgba(210, 158, 60, 0.4);
 }
 
-/* Anteprima delle mosse: pallino sulle case libere, anello sulle case di
-   cattura. Non dipendono dal tema (nessuna variabile --board-*), quindi un
-   solo selettore ".cg-wrap" basta per classica e Discepoli. */
+/* Anteprima delle mosse: pallino ottone con bordo scuro sulle case libere e
+   anello ottone/rosso sulle catture, ben leggibili sia sulle case chiare (#ece0c8)
+   sia sulle case scure (#4a3423) di entrambe le modalità. */
 .cg-wrap square.move-dest {
-  background: radial-gradient(rgba(74, 52, 35, 0.55) 22%, rgba(74, 52, 35, 0.55) 0, rgba(0, 0, 0, 0.28) 0, rgba(0, 0, 0, 0) 0);
+  background: radial-gradient(
+    circle,
+    rgba(210, 158, 60, 0.96) 0% 18%,
+    rgba(18, 10, 6, 0.58) 19% 25%,
+    transparent 26%
+  );
 }
 
 .cg-wrap square.oc.move-dest {
-  background: radial-gradient(transparent 0%, transparent 80%, rgba(161, 48, 44, 0.45) 80%);
+  background: radial-gradient(
+    transparent 0% 64%,
+    rgba(210, 158, 60, 0.92) 65% 78%,
+    rgba(161, 48, 44, 0.9) 79% 88%,
+    transparent 89%
+  );
 }
 
 .cg-wrap square.move-dest:hover {
-  background: rgba(74, 52, 35, 0.35);
+  background: rgba(210, 158, 60, 0.36);
 }
 
 .cg-wrap square.check {
@@ -840,34 +850,114 @@ legend.label {
   font-weight: 600;
 }
 
-/* -------- pannello abilità (Discepoli) -------- */
-.ability-scroll {
+/* -------- pannello abilità (mano di carte Discepoli) -------- */
+.hand-dock.card {
   display: flex;
+  flex-direction: column;
   gap: 10px;
-  overflow-x: auto;
-  padding-bottom: 4px;
+  padding: 0;
+  background: transparent;
+  color: var(--cream);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.hand-dock.card::before {
+  display: none;
+}
+
+.hand-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.hand-label {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(236, 224, 200, 0.78);
+}
+
+.hand-draws-pill {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--brass);
+  background: rgba(210, 158, 60, 0.14);
+  border: 1.5px solid rgba(210, 158, 60, 0.4);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+.hand-empty {
+  padding: 14px 16px;
+}
+
+.hand-fan {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 10px;
+  align-items: stretch;
 }
 
 .ability-card {
-  flex: none;
-  width: 140px;
-  padding: 10px;
-  text-align: center;
   position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 12px 10px 10px;
+  text-align: center;
+  background: linear-gradient(180deg, var(--cream-2) 0%, var(--cream) 100%);
+  color: var(--brown-deep);
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 6px 0 rgba(18, 10, 6, 0.42), 0 10px 18px rgba(0, 0, 0, 0.28);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 160ms ease, opacity 160ms ease, border-color 160ms ease;
+}
+
+.ability-card::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1.5px dashed rgba(74, 52, 35, 0.22);
+  border-radius: 11px;
+  pointer-events: none;
+}
+
+.hand-card-top {
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+}
+
+.hand-card-body {
+  display: grid;
   gap: 4px;
+  align-content: start;
+  flex: 1;
 }
 
 .ability-card-portrait {
-  width: 100%;
-  height: 56px;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(74, 52, 35, 0.09);
+  border: 1.5px solid rgba(74, 52, 35, 0.18);
   display: flex;
   align-items: center;
   justify-content: center;
+  margin-bottom: 2px;
 }
 
 .ability-card-portrait img {
-  width: 48px;
-  height: 48px;
+  width: 44px;
+  height: 44px;
   filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.25));
 }
 
@@ -875,15 +965,34 @@ legend.label {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 12.5px;
+  font-size: 13.5px;
+  line-height: 1.15;
+  color: var(--brown-deep);
+}
+
+.hand-card-ability {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--red-deep);
+  line-height: 1.2;
 }
 
 .ability-card-desc {
   margin: 0;
   font-size: 10.5px;
-  opacity: 0.75;
+  color: rgba(46, 32, 21, 0.82);
   line-height: 1.3;
-  min-height: 34px;
+}
+
+.ability-card.is-waiting {
+  opacity: 0.86;
+}
+
+.ability-card.is-ready {
+  border-color: var(--brass);
+  box-shadow: 0 0 0 2.5px rgba(210, 158, 60, 0.4), 0 6px 0 rgba(18, 10, 6, 0.45), 0 12px 20px rgba(0, 0, 0, 0.32);
 }
 
 .ability-card.is-used {
@@ -899,11 +1008,6 @@ legend.label {
   font-size: 8px;
   font-weight: 800;
   color: var(--red-deep);
-}
-
-.ability-card.is-ready {
-  border-color: var(--brass);
-  box-shadow: 0 0 0 3px rgba(210, 158, 60, 0.35), 0 6px 0 rgba(18, 10, 6, 0.35);
 }
 
 .use-btn {
@@ -1546,17 +1650,68 @@ legend.label {
 }
 
 @media (min-width: 900px) {
+  .game-page {
+    max-width: 1260px;
+  }
+
   .game {
-    grid-template-columns: minmax(0, 1fr) 340px;
-    gap: 22px;
+    grid-template-columns: minmax(0, 600px) minmax(420px, 1fr);
+    gap: 24px;
+    align-items: stretch;
   }
 
   .board-area {
-    max-width: 620px;
+    max-width: 600px;
+  }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 100%;
+  }
+
+  .hand-dock.card {
+    margin-top: auto;
+    padding-top: 12px;
+  }
+
+  .hand-fan {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 10px;
+    padding: 14px 6px 8px;
+    overflow: visible;
+  }
+
+  .hand-fan.is-crowded {
+    gap: 0;
+  }
+
+  .hand-fan .hand-card {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 176px;
+    min-height: 214px;
+    transform: translateY(var(--fan-y, 0px)) rotate(var(--fan-rot, 0deg));
+    transform-origin: bottom center;
+  }
+
+  .hand-fan.is-crowded .hand-card + .hand-card {
+    margin-left: -18px;
+  }
+
+  .hand-fan .hand-card:hover,
+  .hand-fan .hand-card:focus-within {
+    opacity: 1;
+    transform: translateY(-16px) rotate(0deg) scale(1.05);
+    z-index: 20;
+    box-shadow: 0 12px 0 rgba(18, 10, 6, 0.42), 0 20px 28px rgba(0, 0, 0, 0.4);
   }
 
   .moves {
-    max-height: 220px;
+    max-height: 190px;
   }
 
   .cast-scroll {

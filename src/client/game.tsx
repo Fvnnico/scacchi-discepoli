@@ -816,6 +816,44 @@ export const GamePage = ({ id }: { id: string }) => {
             )}
           </div>
 
+          {io ? (
+            <div class="actions">
+              {inCorso ? (
+                <>
+                  {view.drawOffer === null ? (
+                    <button class="ghost-button" type="button" onClick={() => invia({ t: 'draw', a: 'offer' })}>
+                      Proponi patta
+                    </button>
+                  ) : null}
+                  {view.takeback === null && position.turn !== io && view.moves.length > 0 ? (
+                    <button class="ghost-button" type="button" onClick={() => invia({ t: 'takeback', a: 'offer' })}>
+                      Annulla la mia mossa
+                    </button>
+                  ) : null}
+                  <button
+                    class="ghost-button is-danger"
+                    type="button"
+                    onClick={() => {
+                      if (window.confirm('Vuoi abbandonare la partita?')) invia({ t: 'resign' });
+                    }}
+                  >
+                    Abbandona
+                  </button>
+                </>
+              ) : null}
+            </div>
+          ) : (
+            <p class="hint">Stai guardando la partita.</p>
+          )}
+
+          <p class={`turn-line ${miaMossa ? 'is-mine' : ''}`}>
+            {inCorso
+              ? miaMossa
+                ? 'Tocca a te'
+                : `Tocca a ${view.seats[position.turn]?.name ?? nomeColore(position.turn)}`
+              : null}
+          </p>
+
           {io && inCorso && position.extra && position.abilityTargets
             ? (() => {
                 const stato = position.extra.abilities[io];
@@ -825,25 +863,28 @@ export const GamePage = ({ id }: { id: string }) => {
                 const conteggi = new Map<AbilityId, number>();
                 for (const aid of mano) conteggi.set(aid, (conteggi.get(aid) ?? 0) + 1);
                 const disponibili = [...conteggi.keys()];
+                const totale = disponibili.length;
                 return (
-                  <div class="card abilities">
-                    <div class="moves-head">
-                      <span class="label">Abilità</span>
-                      <span class="hint">
+                  <section class="card abilities hand-dock" aria-label="Le tue carte abilità">
+                    <div class="hand-header">
+                      <span class="hand-label">La tua mano</span>
+                      <span class="hand-draws-pill">
                         Pescate {drawsUsed}/{MAX_DRAWS_PER_PLAYER}
                         {drawsUsed >= MAX_DRAWS_PER_PLAYER ? ' · finite' : ''}
                       </span>
                     </div>
                     {abilityId === null ? (
-                      disponibili.length === 0 ? (
-                        <p class="hint">
-                          {drawsUsed < MAX_DRAWS_PER_PLAYER
-                            ? 'Nessuna carta in mano. Dai scacco per pescarne una!'
-                            : 'Hai esaurito tutte le carte.'}
-                        </p>
+                      totale === 0 ? (
+                        <div class="card hand-empty">
+                          <p class="hint">
+                            {drawsUsed < MAX_DRAWS_PER_PLAYER
+                              ? 'Nessuna carta in mano. Dai scacco per pescarne una!'
+                              : 'Hai esaurito tutte le carte.'}
+                          </p>
+                        </div>
                       ) : (
-                      <div class="ability-scroll">
-                        {disponibili.map((aid) => {
+                      <div class={`hand-fan ${totale >= 4 ? 'is-crowded' : ''}`}>
+                        {disponibili.map((aid, idx) => {
                           const copie = conteggi.get(aid) ?? 1;
                           const modulo = ABILITIES[aid];
                           const personaggio = CHARACTERS[modulo.characterId];
@@ -851,36 +892,50 @@ export const GamePage = ({ id }: { id: string }) => {
                           const preview = view.abilityPreview?.[aid];
                           const senzaBersagli = miaMossa && preview === 0;
                           const stato3 = miaMossa && !senzaBersagli ? 'is-ready' : 'is-waiting';
+                          const center = (totale - 1) / 2;
+                          const offset = idx - center;
+                          const maxAngle = totale <= 3 ? 3.5 : 2.2;
+                          const rot = `${(offset * maxAngle).toFixed(2)}deg`;
+                          const liftY = `${Math.round(Math.abs(offset) * Math.abs(offset) * 3)}px`;
                           return (
-                            <div class={`ability-card ${stato3}`} key={aid}>
+                            <article
+                              class={`ability-card hand-card ${stato3}`}
+                              key={aid}
+                              style={{ '--fan-rot': rot, '--fan-y': liftY } as Record<string, string>}
+                            >
                               {copie > 1 ? <span class="dup-badge">×{copie}</span> : null}
-                              {personaggio ? (
-                                <div class="ability-card-portrait">
-                                  <img src={characterArtUrl(io, personaggio.role, personaggio.pair)} alt={nomePersonaggio} />
-                                </div>
-                              ) : null}
-                              <p class="ability-card-name">{nomePersonaggio}</p>
-                              {preview !== undefined ? (
-                                <span class="preview-pill">
-                                  {preview === 0 ? 'Nessun bersaglio' : `Coinvolge ${preview} ${preview === 1 ? 'pezzo' : 'pezzi'}`}
-                                </span>
-                              ) : null}
-                              <p class="ability-card-desc">{NOME_ABILITA[aid]} — {modulo.text}</p>
+                              <div class="hand-card-top">
+                                {personaggio ? (
+                                  <div class="ability-card-portrait">
+                                    <img src={characterArtUrl(io, personaggio.role, personaggio.pair)} alt={nomePersonaggio} />
+                                  </div>
+                                ) : null}
+                                <p class="ability-card-name">{nomePersonaggio}</p>
+                                <p class="hand-card-ability">{NOME_ABILITA[aid]}</p>
+                              </div>
+                              <div class="hand-card-body">
+                                {preview !== undefined ? (
+                                  <span class="preview-pill">
+                                    {preview === 0 ? 'Nessun bersaglio' : `Coinvolge ${preview} ${preview === 1 ? 'pezzo' : 'pezzi'}`}
+                                  </span>
+                                ) : null}
+                                <p class="ability-card-desc">{modulo.text}</p>
+                              </div>
                               <button
                                 class="use-btn"
                                 type="button"
                                 disabled={!miaMossa || senzaBersagli}
                                 onClick={() => avviaAbilita(aid)}
                               >
-                                {!miaMossa ? 'Non tocca a te' : senzaBersagli ? 'Nessun bersaglio' : 'Attiva'}
+                                {!miaMossa ? 'Attendi' : senzaBersagli ? 'Nessun bersaglio' : 'Attiva'}
                               </button>
-                            </div>
+                            </article>
                           );
                         })}
                       </div>
                       )
                     ) : (
-                      <div class="ability-target">
+                      <div class="card ability-target">
                       <p class="hint">{nomeAbilita(abilityId, io)}</p>
                       {ABILITY_PAYLOAD_KIND[abilityId] === 'file' ? (
                       <div class="row">
@@ -1080,48 +1135,10 @@ export const GamePage = ({ id }: { id: string }) => {
                       )}
                       </div>
                     )}
-                  </div>
+                  </section>
                 );
               })()
             : null}
-
-          {io ? (
-            <div class="actions">
-              {inCorso ? (
-                <>
-                  {view.drawOffer === null ? (
-                    <button class="ghost-button" type="button" onClick={() => invia({ t: 'draw', a: 'offer' })}>
-                      Proponi patta
-                    </button>
-                  ) : null}
-                  {view.takeback === null && position.turn !== io && view.moves.length > 0 ? (
-                    <button class="ghost-button" type="button" onClick={() => invia({ t: 'takeback', a: 'offer' })}>
-                      Annulla la mia mossa
-                    </button>
-                  ) : null}
-                  <button
-                    class="ghost-button is-danger"
-                    type="button"
-                    onClick={() => {
-                      if (window.confirm('Vuoi abbandonare la partita?')) invia({ t: 'resign' });
-                    }}
-                  >
-                    Abbandona
-                  </button>
-                </>
-              ) : null}
-            </div>
-          ) : (
-            <p class="hint">Stai guardando la partita.</p>
-          )}
-
-          <p class={`turn-line ${miaMossa ? 'is-mine' : ''}`}>
-            {inCorso
-              ? miaMossa
-                ? 'Tocca a te'
-                : `Tocca a ${view.seats[position.turn]?.name ?? nomeColore(position.turn)}`
-              : null}
-          </p>
         </aside>
       </main>
       )}

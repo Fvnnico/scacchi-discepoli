@@ -11,10 +11,21 @@ test('due amici giocano a Discepoli e usano due abilità diverse', async ({ brow
   await entraInPartita(paginaBruno, link, 'Bruno');
   await expect(paginaAnna.locator('.turn-line')).toContainText('Tocca a te');
 
-  // Selezionando un pezzo devono comparire i pallini/anelli delle destinazioni.
+  // Selezionando un pedone devono comparire ENTRAMBE le destinazioni (1 e 2 passi, casa chiara e scura).
   await clickSquare(paginaAnna, 'e2', 'white');
-  await expect(paginaAnna.locator('square.move-dest').first()).toBeVisible();
+  await expect(paginaAnna.locator('square.move-dest')).toHaveCount(2);
+  const dotBg = await paginaAnna.locator('square.move-dest').first().evaluate((el) => getComputedStyle(el).backgroundImage);
+  expect(dotBg).toContain('210, 158, 60');
   await clickSquare(paginaAnna, 'e2', 'white'); // deseleziona, non muove
+
+  // Anche il cavallo in g1 (casa chiara -> salta solo su case scure f3/h3) deve mostrare 2 destinazioni visibili.
+  await clickSquare(paginaAnna, 'g1', 'white');
+  await expect(paginaAnna.locator('square.move-dest')).toHaveCount(2);
+  await clickSquare(paginaAnna, 'g1', 'white');
+
+  // Le carte in mano su desktop devono vedersi tutte senza scroll orizzontale.
+  const handOverflow = await paginaAnna.locator('.hand-fan').evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(handOverflow).toBeLessThanOrEqual(2);
 
   // Anna (bianco) usa Rivolta: scegliendo un pedone da far avanzare di una casa.
   const abilitaAnna = paginaAnna.locator('.card.abilities');
