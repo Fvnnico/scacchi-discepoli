@@ -1,0 +1,33 @@
+import type { Board } from 'chessops/board';
+import type { AbilityId, AbilityPayload, DiscepoliExtraState } from './discepoli-types.ts';
+import type { Color } from './variant.ts';
+
+/** Vista sola-lettura usata per calcolare i bersagli e validare la scelta. */
+export interface AbilityQueryContext {
+  board: Board;
+  extra: DiscepoliExtraState;
+  color: Color;
+}
+
+/** Vista mutabile passata ad apply(): il modulo muta la board e lo stato extra di una copia. */
+export interface AbilityApplyContext {
+  board: Board;
+  extra: DiscepoliExtraState;
+  color: Color;
+}
+
+/**
+ * Un'abilità: un file, una entry nel registro ABILITIES. Non deve mai importare
+ * codice del motore, solo questo contratto, board e geometry.
+ */
+export interface AbilityModule {
+  readonly id: AbilityId;
+  readonly characterId: string;
+  readonly text: string;
+  /** Lista dei bersagli validi (case o file, secondo il tipo di payload). Vuota se l'abilità non ha scelta. */
+  targets(ctx: AbilityQueryContext): string[];
+  /** Vero se il payload scelto dal giocatore è un bersaglio lecito in questa posizione. */
+  validate(ctx: AbilityQueryContext, payload: AbilityPayload): boolean;
+  /** Muta board/extra (già payload validato). Ritorna l'etichetta per log e PGN. */
+  apply(ctx: AbilityApplyContext, payload: AbilityPayload): string;
+}

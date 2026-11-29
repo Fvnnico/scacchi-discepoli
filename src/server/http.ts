@@ -1,0 +1,267 @@
+import { createReadStream, existsSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import type { CreateGameRequest, CreateGameResponse } from '../shared/protocol.ts';
+import { escapeHtml } from '../shared/text.ts';
+import { getTimeControl } from '../shared/timecontrols.ts';
+import { getVariant } from '../shared/variants.ts';
+import type { Color } from '../shared/variant.ts';
+import type { Game } from './game.ts';
+import { Hub } from './hub.ts';
+import { newToken } from './ids.ts';
+import { RateLimiter } from './limits.ts';
+import type { Store } from './store.ts';
+
+export const MAX_GAMES = 5_000;
+const MAX_BODY = 4_096;
+
+const MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+};
+
+export const clientDir = (): string =>
+  process.env.STATIC_DIR ?? fileURLToPath(new URL('../client', import.meta.url));
+
+const readBody = (req: IncomingMessage): Promise<string> =>
+  new Promise((resolvePromise, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY) {
+        reject(new Error('corpo_troppo_grande'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolvePromise(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+
+const json = (res: ServerResponse, status: number, body: unknown): void => {
+  const text = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(text),
+    'cache-control': 'no-store',
+  });
+  res.end(text);
+};
+
+const clientIp = (req: IncomingMessage): string => {
+  const forwarded = req.headers['x-forwarded-for'];
+  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+  if (raw) return raw.split(',')[0]!.trim();
+  return req.socket.remoteAddress ?? 'sconosciuto';
+};
+
+const pickColor = (choice: unknown): Color =>
+  choice === 'white' ? 'white' : choice === 'black' ? 'black' : Math.random() < 0.5 ? 'white' : 'black';
+
+const timeControlLabel = (game: Game): string => (game.tc.initialMs === null ? 'senza tempo' : game.tc.label);
+
+export interface AppOptions {
+  store: Store;
+  now?: () => number;
+}
+
+export interface App {
+  server: Server;
+  hub: Hub;
+  listen(port: number, host?: string): Promise<number>;
+  close(): Promise<void>;
+}
+
+export const createApp = ({ store, now = Date.now }: AppOptions): App => {
+  const hub = new Hub(store, now);
+  const createLimiter = new RateLimiter(60 * 60 * 1000, 30);
+  const staticDir = clientDir();
+
+  let indexHtml: string | null = null;
+  const getIndex = async (): Promise<string> => {
+    if (indexHtml === null) indexHtml = await readFile(resolve(staticDir, 'index.html'), 'utf8');
+    return indexHtml;
+  };
+
+  const origin = (req: IncomingMessage): string => {
+    const proto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() ?? 'http';
+    const host = (req.headers['x-forwarded-host'] as string | undefined) ?? req.headers.host ?? 'localhost';
+    return `${proto}://${host}`;
+  };
+
+  const renderIndex = async (req: IncomingMessage, gameId: string | null): Promise<string> => {
+    const base = await getIndex();
+    const game = gameId ? store.get(gameId) : undefined;
+    const title = game ? gameTitle(game) : 'Scacchi dei Discepoli';
+    const description = game
+      ? `Partita classica, ${timeControlLabel(game)}. Apri il link, scrivi il nome e si gioca.`
+      : 'Crea una partita, manda il link a un amico e giocate a scacchi.';
+    const url = `${origin(req)}/partita/${gameId ?? ''}`;
+    return base
+      .replaceAll('__OG_TITLE__', escapeHtml(title))
+      .replaceAll('__OG_DESCRIPTION__', escapeHtml(description))
+      .replaceAll('__OG_IMAGE__', escapeHtml(`${origin(req)}/og.png`))
+      .replaceAll('__OG_URL__', escapeHtml(url));
+  };
+
+  const gameTitle = (game: Game): string => {
+    const creator = game.seats.white ?? game.seats.black;
+    if (game.status() === 'waiting' && creator) return `${creator.name} ti sfida a scacchi`;
+    if (game.seats.white && game.seats.black && game.status() !== 'waiting') {
+      return `${game.seats.white.name} contro ${game.seats.black.name}`;
+    }
+    return creator ? `${creator.name} ti sfida a scacchi` : 'Scacchi dei Discepoli';
+  };
+
+  const serveFile = async (req: IncomingMessage, res: ServerResponse, pathname: string): Promise<boolean> => {
+    const target = resolve(staticDir, `.${pathname}`);
+    if (!target.startsWith(staticDir + sep)) return false;
+    if (!existsSync(target)) return false;
+    const info = await stat(target);
+    if (!info.isFile()) return false;
+    const type = MIME[extname(target).toLowerCase()] ?? 'application/octet-stream';
+    const immutable = pathname.startsWith('/assets/');
+    res.writeHead(200, {
+      'content-type': type,
+      'content-length': info.size,
+      'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+    });
+    if (req.method === 'HEAD') {
+      res.end();
+      return true;
+    }
+    createReadStream(target).pipe(res);
+    return true;
+  };
+
+  const handleApi = async (req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> => {
+    if (pathname === '/api/partite' && req.method === 'POST') {
+      if (!createLimiter.allow(clientIp(req), now())) {
+        json(res, 429, { error: 'troppe_partite' });
+        return;
+      }
+      if (store.size >= MAX_GAMES) {
+        json(res, 503, { error: 'troppe_partite' });
+        return;
+      }
+      let body: CreateGameRequest;
+      try {
+        body = JSON.parse(await readBody(req)) as CreateGameRequest;
+      } catch {
+        json(res, 400, { error: 'richiesta_non_valida' });
+        return;
+      }
+      const variant = getVariant(typeof body?.variant === 'string' ? body.variant : 'classic');
+      const tc = getTimeControl(body?.tc);
+      if (!variant || !tc) {
+        json(res, 400, { error: 'richiesta_non_valida' });
+        return;
+      }
+      const theme = variant.id === 'discepoli' ? 'discepoli' : 'classico';
+      const game = store.create({ createdAt: now(), variant: variant.id, theme, tcId: tc.id });
+      const token = newToken();
+      const color = game.seat(pickColor(body.color), typeof body.name === 'string' ? body.name : '', token, now());
+      if (!color) {
+        json(res, 400, { error: 'nome_non_valido' });
+        return;
+      }
+      const response: CreateGameResponse = { id: game.id, token, color };
+      json(res, 200, response);
+      return;
+    }
+    json(res, 404, { error: 'non_trovato' });
+  };
+
+  const server = createServer((req, res) => {
+    void (async () => {
+      try {
+        const url = new URL(req.url ?? '/', origin(req));
+        const pathname = decodeURIComponent(url.pathname);
+        if (pathname === '/health') {
+          json(res, 200, { status: 'ok', games: store.size });
+          return;
+        }
+        if (pathname.startsWith('/api/')) {
+          if (req.method !== 'GET' && req.method !== 'POST' && req.method !== 'HEAD') {
+            json(res, 405, { error: 'metodo_non_ammesso' });
+            return;
+          }
+          await handleApi(req, res, pathname);
+          return;
+        }
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          json(res, 405, { error: 'metodo_non_ammesso' });
+          return;
+        }
+        if (extname(pathname) && (await serveFile(req, res, pathname))) return;
+        const match = /^\/partita\/([23456789a-z]{9})$/.exec(pathname);
+        const html = await renderIndex(req, match ? match[1]! : null);
+        res.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          'content-length': Buffer.byteLength(html),
+          'cache-control': 'no-cache',
+        });
+        res.end(req.method === 'HEAD' ? undefined : html);
+      } catch (error) {
+        console.error('Errore nella richiesta:', error);
+        if (!res.headersSent) json(res, 500, { error: 'errore_interno' });
+        else res.end();
+      }
+    })();
+  });
+
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4_096 });
+
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url ?? '/', origin(req));
+    if (url.pathname !== '/ws') {
+      socket.destroy();
+      return;
+    }
+    const gameId = url.searchParams.get('game') ?? '';
+    wss.handleUpgrade(req, socket, head, (ws) => hub.handleConnection(ws, gameId));
+  });
+
+  const pinger = setInterval(() => {
+    for (const client of wss.clients) client.ping();
+  }, 25_000);
+  pinger.unref?.();
+
+  const ticker = setInterval(() => hub.tick(), 500);
+  ticker.unref?.();
+
+  const sweeper = setInterval(() => store.sweep(now()), 60 * 60 * 1000);
+  sweeper.unref?.();
+
+  return {
+    server,
+    hub,
+    listen: (port: number, host = '0.0.0.0') =>
+      new Promise<number>((done) => {
+        server.listen(port, host, () => done((server.address() as AddressInfo).port));
+      }),
+    close: async () => {
+      clearInterval(pinger);
+      clearInterval(ticker);
+      clearInterval(sweeper);
+      hub.closeAll();
+      await new Promise<void>((done) => server.close(() => done()));
+    },
+  };
+};

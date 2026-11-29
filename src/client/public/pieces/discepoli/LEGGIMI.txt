@@ -1,0 +1,30 @@
+Scacchi dei Discepoli — pezzi in stile C (cute-dark disegnato a mano) — revisione 2
+Cartella di destinazione: src/client/public/pieces/discepoli/
+
+Bianco (w) = Impero (legno e ottone)   Nero (b) = CGI (acciaio, rosso, nero)
+
+  wK / bK   Re       Fresh
+  wQ / bQ   Donna    Pippo
+  wR / bR   Torre    Deso      (nome standard chessground)
+  wR2 / bR2 Torre    Jodus     (file in piu', per la seconda torre)
+  wB / bB   Alfiere  Crista    (nome standard chessground)
+  wB2 / bB2 Alfiere  Living    (file in piu', per il secondo alfiere)
+  wN / bN   Cavallo  Vnder     (nome standard chessground)
+  wN2 / bN2 Cavallo  Looping   (file in piu', per il secondo cavallo)
+  wP        Pedone   Discepolo (saio)
+  bP        Pedone   Inserviente (grembiule)
+
+Nota: chessground disegna un'immagine sola per tipo e colore. Con i soli nomi
+standard si vedono Deso, Crista e Vnder su entrambi i lati. Per mostrare anche
+Jodus, Living e Looping serve distinguere il pezzo (es. per casa di partenza:
+colonne f-g-h) e usare i file *2.svg.
+
+Formato: SVG 512x512, sfondo trasparente, il pezzo occupa circa l'85-90% dell'altezza.
+
+Riferimenti usati (solo consultati, nessuna immagine copiata):
+- Castello Chiaramontano, Palma di Montechiaro: https://fondoambiente.it/luoghi/castello-chiaramontano-palma-di-montechiaro
+  https://www.enjoysicilia.it/en/agrigento-valle-dei-templi/palma-di-montechiaro/castello-chiaramontano-palma-montechiaro/
+- Chiesa Madre di Palma di Montechiaro (barocco in pietra dorata): https://fondoambiente.it/luoghi/chiesa-madre-palma-di-montechiaro-79973
+- Trulli (cono di pietra, pinnacolo, simboli dipinti a calce): https://en.wikipedia.org/wiki/Trullo
+  https://polysemi.di.ionio.gr/index.php/2019/11/18/the-cones-of-trulli/
+- Castel del Monte (pianta ottagonale): https://www.italia.it/it/puglia/fortezza-castel-del-monte
