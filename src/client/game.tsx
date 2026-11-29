@@ -575,7 +575,7 @@ export const GamePage = ({ id }: { id: string }) => {
           {miaMossa && io && position.extra && position.abilityTargets
             ? (() => {
                 const stato = position.extra.abilities[io];
-                const disponibili = stato.chosen.filter((aid) => !stato.used.includes(aid));
+                const disponibili = [...new Set(stato.hand)];
                 if (abilityId === null && disponibili.length === 0) return null;
                 return (
                   <div class="card abilities">

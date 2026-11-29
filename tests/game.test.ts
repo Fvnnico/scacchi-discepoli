@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ABANDON_MS, DRAFT_PICK_MS, Game } from '../src/server/game.ts';
 import { classicFromFen } from '../src/shared/classic.ts';
+import { discepoliFromFen } from '../src/shared/discepoli.ts';
+import { initialExtraState } from '../src/shared/discepoli-types.ts';
+import type { AbilityId } from '../src/shared/discepoli-types.ts';
+import { ABILITIES } from '../src/shared/abilities/index.ts';
 import { fakeClock, newGame, play } from './helpers.ts';
+import type { Clock } from './helpers.ts';
 
 const newDiscepoli = (clock = fakeClock(), id = 'bbbbbbbbb'): Game => {
   const game = new Game({ id, variantId: 'discepoli', theme: 'classico', tcId: '10+0', createdAt: clock.now() });
@@ -263,5 +268,82 @@ describe('bozza delle abilità (Discepoli)', () => {
       delete process.env.DISCEPOLI_AUTO_DRAFT;
       vi.resetModules();
     }
+  });
+});
+
+const completeDraft = (game: Game, clock: Clock): void => {
+  while (game.status() === 'draft') {
+    const draft = game.viewFor(null, clock.now()).draft!;
+    expect(game.draftPick(draft.turn, draft.available[0]!, clock.now())).toBeNull();
+  }
+};
+
+describe('carte abilità pescate dando scacco', () => {
+  const POOL = Object.keys(ABILITIES) as AbilityId[];
+
+  it('chi dà scacco pesca una carta a caso dal mazzo, fino al tetto di 5 pescate', () => {
+    const clock = fakeClock();
+    const game = new Game({
+      id: 'ddddddddd',
+      variantId: 'discepoli',
+      theme: 'classico',
+      tcId: '10+0',
+      createdAt: clock.now(),
+      rng: () => 0,
+    });
+    game.join('Anna', 'token-white', clock.now());
+    game.join('Bruno', 'token-black', clock.now());
+    completeDraft(game, clock);
+
+    // Il bianco ha già pescato 4 volte (gliene resta una), per testare anche il tetto.
+    const extra = initialExtraState();
+    extra.abilities.white = { chosen: [], hand: ['rivolta', 'rivolta', 'rivolta', 'rivolta'], drawsUsed: 4, lastDrawn: null };
+    game.positions = [discepoliFromFen('4k3/7p/8/8/8/8/8/R3K2R w - - 0 1', extra)!];
+
+    // Torre a1-a8: scacco lungo l'ottava traversa. Quinta (e ultima) pescata consentita.
+    expect(game.move('white', 'a1a8', clock.now())).toBeNull();
+    expect(game.draws[0]).toBe(POOL[0]);
+    expect(game.position.extra!.abilities.white.drawsUsed).toBe(5);
+    expect(game.position.extra!.abilities.white.hand).toHaveLength(5);
+    expect(game.position.extra!.abilities.white.lastDrawn).toBe(POOL[0]);
+
+    // Il nero scappa dallo scacco: nessuna pescata (non ha dato scacco).
+    expect(game.move('black', 'e8e7', clock.now())).toBeNull();
+    expect(game.draws[1]).toBeNull();
+
+    // Il bianco dà scacco di nuovo, ma ha già esaurito le 5 pescate: niente carta in più.
+    expect(game.move('white', 'h1h7', clock.now())).toBeNull();
+    expect(game.draws[2]).toBeNull();
+    expect(game.position.extra!.abilities.white.drawsUsed).toBe(5);
+    expect(game.position.extra!.abilities.white.hand).toHaveLength(5);
+  });
+
+  it('nasconde all avversario la mano e l ultima pescata, mostrando solo il conteggio', () => {
+    const clock = fakeClock();
+    const game = newDiscepoli(clock);
+    completeDraft(game, clock);
+
+    const whiteState = game.position.extra!.abilities.white;
+    // Nessuno dei due ha scelto 'fuori-dai-piedi' in bozza: se trapela, è solo dalla pescata segreta.
+    whiteState.hand.push('fuori-dai-piedi');
+    whiteState.drawsUsed = 1;
+    whiteState.lastDrawn = 'fuori-dai-piedi';
+
+    const ownView = game.viewFor('white', clock.now());
+    expect(ownView.extra!.abilities.white.hand).toEqual(whiteState.hand);
+    expect(ownView.extra!.abilities.white.lastDrawn).toBe('fuori-dai-piedi');
+    expect(ownView.extra!.abilities.white.handCount).toBe(whiteState.hand.length);
+    expect(ownView.abilityPreview).toBeDefined();
+
+    const opponentView = game.viewFor('black', clock.now());
+    expect(opponentView.extra!.abilities.white.hand).toBeUndefined();
+    expect(opponentView.extra!.abilities.white.lastDrawn).toBeUndefined();
+    expect(opponentView.extra!.abilities.white.handCount).toBe(whiteState.hand.length);
+    expect(opponentView.abilityPreview).toBeUndefined();
+    expect(JSON.stringify(opponentView)).not.toContain('fuori-dai-piedi');
+
+    const spectatorView = game.viewFor(null, clock.now());
+    expect(spectatorView.extra!.abilities.white.hand).toBeUndefined();
+    expect(spectatorView.abilityPreview).toBeUndefined();
   });
 });

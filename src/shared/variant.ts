@@ -62,6 +62,8 @@ export interface Position {
   abilityPreview?(): Partial<Record<AbilityId, number>>;
   /** Restituisce una posizione con le abilità scelte da un colore fissate. */
   withChosenAbilities?(color: Color, abilities: AbilityId[]): Position;
+  /** Aggiunge una carta abilità pescata alla mano di `color`; null se ha esaurito le pescate. */
+  drawCard?(color: Color, id: AbilityId): Position | null;
 }
 
 export interface Variant {
