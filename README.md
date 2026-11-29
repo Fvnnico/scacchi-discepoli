@@ -54,6 +54,9 @@ quella cartella: nessuna modifica al codice è necessaria.
 Un solo servizio Node, che serve il sito e il WebSocket sulla stessa porta. Lo gestisce il proprietario del progetto
 sul proprio account Railway; questi sono i passi.
 
+**Ramo di deploy: `main`.** Railway deploya sempre da `main`: gli altri branch (es. `revamp-grafica`) vanno uniti lì
+con una PR prima di finire in produzione.
+
 1. **New Project → Deploy from GitHub repo** → `fvnnico/scacchi-discepoli`, branch `main`.
    Railway trova il `Dockerfile` alla radice del repo e lo usa da solo: non servono `railway.json` né `railway.toml`,
    sono deprecati.

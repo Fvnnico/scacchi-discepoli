@@ -273,6 +273,35 @@ describe('server HTTP e WebSocket', () => {
     expect(code).toBe(4004);
   });
 
+  it('mette in lobby solo le partite pubbliche, con la visibilita di default giusta per variante', async () => {
+    const { base } = await startApp();
+    const discepoli = await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'discepoli' });
+    const classica = await createGame(base, { name: 'Bruno', color: 'white', tc: '5+3', variant: 'classic' });
+    const classicaPubblica = await createGame(base, {
+      name: 'Carla',
+      color: 'white',
+      tc: '5+3',
+      variant: 'classic',
+      visibility: 'public',
+    });
+    const discepoliPrivata = await createGame(base, {
+      name: 'Dario',
+      color: 'white',
+      tc: '5+3',
+      variant: 'discepoli',
+      visibility: 'private',
+    });
+
+    const response = await fetch(`${base}/api/lobby`);
+    expect(response.status).toBe(200);
+    const lobby = (await response.json()) as { waiting: Array<{ id: string }>; playing: Array<{ id: string }> };
+    const idsInLobby = lobby.waiting.map((room) => room.id);
+    expect(idsInLobby).toContain((discepoli.body as unknown as { id: string }).id);
+    expect(idsInLobby).toContain((classicaPubblica.body as unknown as { id: string }).id);
+    expect(idsInLobby).not.toContain((classica.body as unknown as { id: string }).id);
+    expect(idsInLobby).not.toContain((discepoliPrivata.body as unknown as { id: string }).id);
+  });
+
   it('serve la pagina con le anteprime Open Graph', async () => {
     const { base } = await startApp();
     const created = await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'classic' });

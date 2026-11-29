@@ -12,7 +12,7 @@ export const fakeClock = (start = 1_700_000_000_000): Clock => {
 };
 
 export const newGame = (tcId = '10+0', clock = fakeClock(), id = 'aaaaaaaaa'): Game => {
-  const game = new Game({ id, variantId: 'classic', theme: 'classico', tcId, createdAt: clock.now() });
+  const game = new Game({ id, variantId: 'classic', theme: 'classico', tcId, visibility: 'private', createdAt: clock.now() });
   game.join('Anna', 'token-white', clock.now());
   game.join('Bruno', 'token-black', clock.now());
   return game;

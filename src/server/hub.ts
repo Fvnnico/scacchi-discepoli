@@ -288,6 +288,7 @@ export class Hub {
         variant: game.variantId,
         theme: game.theme,
         tcId: game.tcId,
+        visibility: game.visibility,
       });
       const token = newToken();
       next.seat(opposite(color), game.seats[color]!.name, token, now);

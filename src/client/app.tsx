@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { GamePage } from './game.tsx';
 import { Home } from './home.tsx';
+import { Lobby } from './lobby.tsx';
 
 export const GAME_PATH = /^\/partita\/([23456789a-z]{9})$/;
 
@@ -19,6 +20,7 @@ export const App = () => {
 
   const match = GAME_PATH.exec(path);
   if (match) return <GamePage key={match[1]} id={match[1]!} />;
+  if (path === '/lobby') return <Lobby />;
   return <Home />;
 };
 

@@ -20,7 +20,7 @@ const foolsMate = ['f2f3', 'e7e5', 'g2g4', 'd8h4'];
 describe('partita', () => {
   it('aspetta il secondo giocatore e poi comincia', () => {
     const clock = fakeClock();
-    const game = new Game({ id: 'aaaaaaaaa', variantId: 'classic', theme: 'classico', tcId: '5+3', createdAt: clock.now() });
+    const game = new Game({ id: 'aaaaaaaaa', variantId: 'classic', theme: 'classico', tcId: '5+3', visibility: 'private', createdAt: clock.now() });
     expect(game.status()).toBe('waiting');
     expect(game.openSeat()).toBe('white');
     expect(game.join('Anna', 'token-white', clock.now())).toBe('white');
@@ -33,7 +33,7 @@ describe('partita', () => {
 
   it('rifiuta nomi vuoti', () => {
     const clock = fakeClock();
-    const game = new Game({ id: 'aaaaaaaaa', variantId: 'classic', theme: 'classico', tcId: '5+3', createdAt: clock.now() });
+    const game = new Game({ id: 'aaaaaaaaa', variantId: 'classic', theme: 'classico', tcId: '5+3', visibility: 'private', createdAt: clock.now() });
     expect(game.join('   ', 'token-white', clock.now())).toBeNull();
   });
 
@@ -196,6 +196,40 @@ describe('partita', () => {
     clock.advance(1_000);
     expect(game.clockOf('white', clock.now())).toBe(299_000);
     expect(game.clockOf('black', clock.now())).toBe(300_000);
+  });
+
+  it('prepara la riga per la lobby pubblica solo se la partita non e finita', () => {
+    const clock = fakeClock();
+    const game = newGame('5+3', clock);
+    const room = game.lobbyRoom();
+    expect(room).toMatchObject({ id: game.id, variant: 'classic', status: 'playing', plyCount: 0 });
+    expect(room.names).toEqual(['Anna', 'Bruno']);
+
+    game.resign('white', clock.now());
+    expect(game.status()).toBe('ended');
+    expect(() => game.lobbyRoom()).toThrow();
+  });
+
+  it('assegna una visibilita di default agli snapshot salvati prima che il campo esistesse', () => {
+    const clock = fakeClock();
+    const discepoli = new Game({
+      id: 'bbbbbbbbb',
+      variantId: 'discepoli',
+      theme: 'discepoli',
+      tcId: '5+3',
+      visibility: 'public',
+      createdAt: clock.now(),
+    });
+    const snapshotSenzaVisibilita = { ...discepoli.snapshot() } as Record<string, unknown>;
+    delete snapshotSenzaVisibilita.visibility;
+    const restoredDiscepoli = Game.restore(snapshotSenzaVisibilita as never);
+    expect(restoredDiscepoli.visibility).toBe('public');
+
+    const classica = newGame('5+3', clock, 'ccccccccc');
+    const snapshotClassica = { ...classica.snapshot() } as Record<string, unknown>;
+    delete snapshotClassica.visibility;
+    const restoredClassica = Game.restore(snapshotClassica as never);
+    expect(restoredClassica.visibility).toBe('private');
   });
 });
 

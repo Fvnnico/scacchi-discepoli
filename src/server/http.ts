@@ -6,7 +6,7 @@ import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGzip } from 'node:zlib';
 import { WebSocketServer } from 'ws';
-import type { CreateGameRequest, CreateGameResponse } from '../shared/protocol.ts';
+import type { CreateGameRequest, CreateGameResponse, LobbyResponse, LobbyRoom, Visibility } from '../shared/protocol.ts';
 import { escapeHtml } from '../shared/text.ts';
 import { getTimeControl } from '../shared/timecontrols.ts';
 import { getVariant } from '../shared/variants.ts';
@@ -22,6 +22,7 @@ const COMPRESSIBLE = new Set(['.svg', '.js', '.css', '.html', '.json', '.txt']);
 
 export const MAX_GAMES = 5_000;
 const MAX_BODY = 4_096;
+const MAX_LOBBY_ROOMS = 50;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -183,7 +184,9 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
         return;
       }
       const theme = variant.id === 'discepoli' ? 'discepoli' : 'classico';
-      const game = store.create({ createdAt: now(), variant: variant.id, theme, tcId: tc.id });
+      const defaultVisibility: Visibility = variant.id === 'discepoli' ? 'public' : 'private';
+      const visibility: Visibility = body.visibility === 'public' || body.visibility === 'private' ? body.visibility : defaultVisibility;
+      const game = store.create({ createdAt: now(), variant: variant.id, theme, tcId: tc.id, visibility });
       const token = newToken();
       const color = game.seat(pickColor(body.color), typeof body.name === 'string' ? body.name : '', token, now());
       if (!color) {
@@ -191,6 +194,24 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
         return;
       }
       const response: CreateGameResponse = { id: game.id, token, color };
+      json(res, 200, response);
+      return;
+    }
+    if (pathname === '/api/lobby' && req.method === 'GET') {
+      const waiting: LobbyRoom[] = [];
+      const playing: LobbyRoom[] = [];
+      for (const game of store.all()) {
+        if (game.visibility !== 'public') continue;
+        const status = game.status();
+        if (status === 'waiting') waiting.push(game.lobbyRoom());
+        else if (status === 'playing' || status === 'draft') playing.push(game.lobbyRoom());
+      }
+      waiting.sort((a, b) => b.createdAt - a.createdAt);
+      playing.sort((a, b) => b.updatedAt - a.updatedAt);
+      const response: LobbyResponse = {
+        waiting: waiting.slice(0, MAX_LOBBY_ROOMS),
+        playing: playing.slice(0, MAX_LOBBY_ROOMS),
+      };
       json(res, 200, response);
       return;
     }

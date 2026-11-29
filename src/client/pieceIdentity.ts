@@ -18,7 +18,7 @@ const START_PAIR: Record<string, Pair> = {
 };
 
 /** Case di Torre/Alfiere/Cavallo -> carattere di quel pezzo su quella casa in un dato FEN. */
-const pieceBoard = (fen: string): Map<string, string> => {
+export const pieceBoard = (fen: string): Map<string, string> => {
   const board = fen.split(' ')[0]!;
   const ranks = board.split('/');
   const map = new Map<string, string>();
@@ -86,4 +86,23 @@ export const pieceArtUrl = (color: Color, role: string, identities: Map<string, 
   const pair = TRACKED_ROLES.includes(role as TrackedRole) ? identities.get(square) ?? 'standard' : 'standard';
   const suffix = pair === 'variante' ? '2' : '';
   return `/pieces/discepoli/${color === 'white' ? 'w' : 'b'}${letter}${suffix}.svg`;
+};
+
+/** URL dell'SVG del personaggio Discepoli per ritratto statico (schede, home), a prescindere dalla scacchiera. */
+export const characterArtUrl = (color: Color, role: string, pair: Pair): string => {
+  const letter = ROLE_LETTER[role] ?? 'P';
+  const suffix = pair === 'variante' ? '2' : '';
+  return `/pieces/discepoli/${color === 'white' ? 'w' : 'b'}${letter}${suffix}.svg`;
+};
+
+/** Case le cui occupanti cambiano tra due FEN (usato per evidenziare l'effetto di un'abilità appena usata). */
+export const squaresChanged = (before: string, after: string): string[] => {
+  const prima = pieceBoard(before);
+  const dopo = pieceBoard(after);
+  const squares = new Set([...prima.keys(), ...dopo.keys()]);
+  const cambiate: string[] = [];
+  for (const square of squares) {
+    if (prima.get(square) !== dopo.get(square)) cambiate.push(square);
+  }
+  return cambiate;
 };
