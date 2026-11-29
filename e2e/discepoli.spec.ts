@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { creaPartita, entraInPartita } from './helpers.ts';
+import { clickSquare, creaPartita, entraInPartita } from './helpers.ts';
 
 test('due amici giocano a Discepoli e usano due abilità diverse', async ({ browser }) => {
   const anna = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -10,6 +10,11 @@ test('due amici giocano a Discepoli e usano due abilità diverse', async ({ brow
   const link = await creaPartita(paginaAnna, 'Anna', '5+3', 'Discepoli');
   await entraInPartita(paginaBruno, link, 'Bruno');
   await expect(paginaAnna.locator('.turn-line')).toContainText('Tocca a te');
+
+  // Selezionando un pezzo devono comparire i pallini/anelli delle destinazioni.
+  await clickSquare(paginaAnna, 'e2', 'white');
+  await expect(paginaAnna.locator('square.move-dest').first()).toBeVisible();
+  await clickSquare(paginaAnna, 'e2', 'white'); // deseleziona, non muove
 
   // Anna (bianco) usa Rivolta: tutti i pedoni avanzano di una casa, nessun bersaglio da scegliere.
   const abilitaAnna = paginaAnna.locator('.card.abilities');
@@ -39,6 +44,9 @@ test('due amici giocano a Discepoli e usano due abilità diverse', async ({ brow
   const coloriScacchiera = new Set(sfondoScacchiera.match(/rgb\([^)]+\)/g));
   expect(coloriScacchiera.size).toBeGreaterThanOrEqual(2);
 
+  // Screenshot finale con un pezzo selezionato e le destinazioni visibili.
+  await clickSquare(paginaAnna, 'b1', 'white');
+  await expect(paginaAnna.locator('square.move-dest').first()).toBeVisible();
   await paginaAnna.screenshot({ path: 'test-results/discepoli-screenshot.png', fullPage: true });
 
   await anna.close();

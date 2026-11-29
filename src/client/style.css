@@ -411,6 +411,31 @@ legend.label {
   background-color: var(--selected);
 }
 
+/* Anteprima delle mosse: pallino sulle case libere, anello sulle case di
+   cattura. Non dipendono dal tema (nessuna variabile --board-*), quindi un
+   solo selettore ".cg-wrap" basta per classica e Discepoli. */
+.cg-wrap square.move-dest {
+  background: radial-gradient(rgba(20, 85, 30, 0.5) 22%, #208530 0, rgba(0, 0, 0, 0.3) 0, rgba(0, 0, 0, 0) 0);
+}
+
+.cg-wrap square.oc.move-dest {
+  background: radial-gradient(transparent 0%, transparent 80%, rgba(20, 85, 0, 0.3) 80%);
+}
+
+.cg-wrap square.move-dest:hover {
+  background: rgba(20, 85, 30, 0.3);
+}
+
+.cg-wrap square.check {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 0, 0, 1) 0%,
+    rgba(231, 0, 0, 1) 25%,
+    rgba(169, 0, 0, 0) 89%,
+    rgba(158, 0, 0, 0) 100%
+  );
+}
+
 .cg-wrap piece.pawn.white { background-image: url('/pieces/cburnett/wP.svg'); }
 .cg-wrap piece.knight.white { background-image: url('/pieces/cburnett/wN.svg'); }
 .cg-wrap piece.bishop.white { background-image: url('/pieces/cburnett/wB.svg'); }
