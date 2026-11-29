@@ -357,7 +357,7 @@ export class Hub {
   tick(): void {
     const now = this.now();
     for (const game of this.store.all()) {
-      const changed = game.settle(now) || game.settleDraft(now);
+      const changed = game.settle(now) || game.settleDraft(now) || game.settleAbandoned(now);
       if (changed) this.broadcast(game);
     }
   }

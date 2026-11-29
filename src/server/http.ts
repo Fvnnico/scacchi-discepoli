@@ -198,9 +198,11 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
       return;
     }
     if (pathname === '/api/lobby' && req.method === 'GET') {
+      const current = now();
       const waiting: LobbyRoom[] = [];
       const playing: LobbyRoom[] = [];
       for (const game of store.all()) {
+        game.settleAbandoned(current);
         if (game.visibility !== 'public') continue;
         const status = game.status();
         if (status === 'waiting') waiting.push(game.lobbyRoom());

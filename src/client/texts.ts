@@ -79,6 +79,9 @@ export const tempoLabel = (view: GameView): string =>
 
 export const risultato = (view: GameView): { titolo: string; dettaglio: string } | null => {
   if (!view.result) return null;
+  if (view.result.winner === null && view.result.reason === 'abandoned') {
+    return { titolo: 'Stanza chiusa', dettaglio: 'tutti i giocatori si sono disconnessi' };
+  }
   const motivo = MOTIVI[view.result.reason] ?? view.result.reason;
   if (view.result.winner === null) return { titolo: 'Patta', dettaglio: `per ${motivo}` };
   const nome = view.seats[view.result.winner]?.name ?? nomeColore(view.result.winner);

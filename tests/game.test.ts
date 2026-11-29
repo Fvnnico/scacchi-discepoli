@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ABANDON_MS, DRAFT_PICK_MS, Game } from '../src/server/game.ts';
+import { ABANDON_MS, DRAFT_PICK_MS, EMPTY_ROOM_CLOSE_MS, Game } from '../src/server/game.ts';
 import { classicFromFen } from '../src/shared/classic.ts';
 import { discepoliFromFen } from '../src/shared/discepoli.ts';
 import { initialExtraState } from '../src/shared/discepoli-types.ts';
@@ -171,6 +171,49 @@ describe('partita', () => {
     game.attach('black');
     expect(game.claim('white', clock.now())).toBe('avversario_presente');
     expect(game.claimInMs('white', clock.now())).toBeNull();
+  });
+
+  it('chiude automaticamente la stanza dopo 2 minuti se entrambi i giocatori si disconnettono', () => {
+    const clock = fakeClock();
+    const game = newGame('10+0', clock);
+    game.attach('white');
+    game.attach('black');
+
+    // Solo il nero si disconnette: il bianco resta online, la stanza NON si chiude da sola.
+    game.detach('black', clock.now());
+    clock.advance(EMPTY_ROOM_CLOSE_MS + 10_000);
+    expect(game.settleAbandoned(clock.now())).toBe(false);
+    expect(game.status()).toBe('playing');
+
+    // Ora si disconnette anche il bianco: il conto dei 2 minuti parte da qui.
+    game.detach('white', clock.now());
+    clock.advance(EMPTY_ROOM_CLOSE_MS - 1_000);
+    expect(game.settleAbandoned(clock.now())).toBe(false);
+    expect(game.status()).toBe('playing');
+
+    clock.advance(1_000);
+    expect(game.settleAbandoned(clock.now())).toBe(true);
+    expect(game.status()).toBe('ended');
+    expect(game.result).toEqual({ winner: null, reason: 'abandoned' });
+  });
+
+  it('chiude una stanza in attesa se il creatore si disconnette per 2 minuti', () => {
+    const clock = fakeClock();
+    const game = new Game({
+      id: 'eeeeeeeee',
+      variantId: 'discepoli',
+      theme: 'discepoli',
+      tcId: '5+3',
+      visibility: 'public',
+      createdAt: clock.now(),
+    });
+    game.join('Anna', 'token-white', clock.now());
+    game.attach('white');
+    game.detach('white', clock.now());
+    clock.advance(EMPTY_ROOM_CLOSE_MS);
+    expect(game.settleAbandoned(clock.now())).toBe(true);
+    expect(game.status()).toBe('ended');
+    expect(game.result).toEqual({ winner: null, reason: 'abandoned' });
   });
 
   it('racconta la partita senza far trapelare i token', () => {

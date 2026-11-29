@@ -12,6 +12,8 @@ import { getVariant } from '../shared/variants.ts';
 const ALL_ABILITY_IDS = Object.keys(ABILITIES) as AbilityId[];
 
 export const ABANDON_MS = 60_000;
+/** Tempo dopo cui una stanza senza giocatori connessi (tutti disconnessi) si chiude automaticamente. */
+export const EMPTY_ROOM_CLOSE_MS = 2 * 60_000;
 
 /** Bozza delle abilità: alternata 1-2-2-1 (il bianco sceglie per primo), 3 scelte ciascuno su 9. */
 const DRAFT_ORDER: Color[] = ['white', 'black', 'black', 'white', 'white', 'black'];
@@ -512,6 +514,25 @@ export class Game {
     if (presence.connections > 0) return null;
     const since = presence.disconnectedAt;
     return since === null ? null : Math.max(0, ABANDON_MS - (now - since));
+  }
+
+  /**
+   * Chiude automaticamente la stanza se tutti i giocatori seduti sono disconnessi
+   * da almeno EMPTY_ROOM_CLOSE_MS (2 minuti). Copre sia le partite con entrambi
+   * i giocatori scollegati sia le stanze in attesa abbandonate dal creatore.
+   */
+  settleAbandoned(now: number): boolean {
+    if (this.status() === 'ended') return false;
+    const seated = (['white', 'black'] as const).filter((color) => this.seats[color] !== null);
+    if (seated.some((color) => this.connected(color))) return false;
+    const lastActiveAt =
+      seated.length === 0
+        ? this.updatedAt
+        : Math.max(...seated.map((color) => this.presence[color].disconnectedAt ?? this.updatedAt));
+    if (now - lastActiveAt < EMPTY_ROOM_CLOSE_MS) return false;
+    this.finish({ winner: null, reason: 'abandoned' });
+    this.updatedAt = now;
+    return true;
   }
 
   /** Riga per la lobby pubblica: va chiamato solo su partite pubbliche non ancora finite. */
