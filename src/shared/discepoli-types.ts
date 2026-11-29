@@ -32,11 +32,22 @@ export type Action =
   | { kind: 'move'; uci: string }
   | { kind: 'ability'; id: AbilityId; payload: AbilityPayload };
 
+/** Pescate massime per giocatore a partita (una per scacco dato). */
+export const MAX_DRAWS_PER_PLAYER = 5;
+
 export interface PlayerAbilityState {
-  /** Le 3 abilità scelte da questo giocatore per la partita (vuoto finché non scelte). */
+  /** Le 3 abilità scelte da questo giocatore in bozza (fisse, visibili a entrambi). */
   chosen: AbilityId[];
-  /** Le abilità già usate (ognuna si usa una sola volta a partita). */
-  used: AbilityId[];
+  /**
+   * Le carte in mano ora: multiset, può contenere doppioni quando una stessa
+   * abilità viene ripescata. Si gioca una carta e la si scarta (si rimuove
+   * una sola occorrenza da qui), non più un flag "used" singolo.
+   */
+  hand: AbilityId[];
+  /** Quante pescate per scacco ha già usato (massimo MAX_DRAWS_PER_PLAYER). */
+  drawsUsed: number;
+  /** Ultima carta pescata dando scacco; nota solo al giocatore stesso. */
+  lastDrawn: AbilityId | null;
 }
 
 /** Stato extra della variante Discepoli, parallelo alla scacchiera chessops. */
@@ -48,8 +59,8 @@ export interface DiscepoliExtraState {
 
 export const initialExtraState = (): DiscepoliExtraState => ({
   abilities: {
-    white: { chosen: [], used: [] },
-    black: { chosen: [], used: [] },
+    white: { chosen: [], hand: [], drawsUsed: 0, lastDrawn: null },
+    black: { chosen: [], hand: [], drawsUsed: 0, lastDrawn: null },
   },
   capturedOwn: { white: [], black: [] },
 });

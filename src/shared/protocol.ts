@@ -1,6 +1,25 @@
 import type { AbilityId, AbilityPayload, DiscepoliExtraState } from './discepoli-types.ts';
 import type { Color } from './variant.ts';
 
+/**
+ * Vista (per destinatario) dello stato abilità di un giocatore. `chosen`,
+ * `handCount` e `drawsUsed` sono informazione pubblica; `hand` (le carte in
+ * chiaro) e `lastDrawn` compaiono solo nella vista inviata al giocatore
+ * proprietario, mai nella vista dell'avversario o di uno spettatore.
+ */
+export interface PlayerAbilityView {
+  chosen: AbilityId[];
+  handCount: number;
+  drawsUsed: number;
+  hand?: AbilityId[];
+  lastDrawn?: AbilityId | null;
+}
+
+export interface DiscepoliExtraView {
+  abilities: Record<Color, PlayerAbilityView>;
+  capturedOwn: DiscepoliExtraState['capturedOwn'];
+}
+
 export const MAX_WS_PAYLOAD = 2048;
 
 export interface GameResult {
@@ -45,11 +64,15 @@ export interface GameView {
   createdAt: number;
   /** Etichette per le azioni che non sono mosse normali (uso di un'abilità), parallelo a moves/sans. */
   labels?: (string | null)[];
-  /** Stato delle abilità (Discepoli). Assente nelle altre varianti. */
-  extra?: DiscepoliExtraState;
+  /** Stato delle abilità (Discepoli), redatto per il destinatario. Assente nelle altre varianti. */
+  extra?: DiscepoliExtraView;
   /** Presente solo quando status è 'draft'. */
   draft?: DraftView;
-  /** Conteggio dei pezzi coinvolti se un'abilità fosse attivata ora (Comunicato, Ronin). */
+  /**
+   * Conteggio dei pezzi coinvolti se un'abilità fosse attivata ora (Comunicato, Ronin).
+   * Presente solo nella vista di chi deve muovere: altrimenti rivelerebbe all'avversario
+   * quali carte (comprese quelle pescate in segreto) ha in mano chi sta per giocare.
+   */
   abilityPreview?: Partial<Record<AbilityId, number>>;
 }
 

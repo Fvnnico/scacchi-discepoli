@@ -3,7 +3,7 @@ import { decodeAction, encodeAbilityAction } from '../shared/discepoli-types.ts'
 import type { AbilityId, AbilityPayload } from '../shared/discepoli-types.ts';
 import { automaticOutcome } from '../shared/rules.ts';
 import { getTimeControl, type TimeControl } from '../shared/timecontrols.ts';
-import type { GameResult, GameView } from '../shared/protocol.ts';
+import type { DiscepoliExtraView, GameResult, GameView, PlayerAbilityView } from '../shared/protocol.ts';
 import { cleanName } from '../shared/text.ts';
 import type { Color, Position, Variant } from '../shared/variant.ts';
 import { opposite } from '../shared/variant.ts';
@@ -49,6 +49,8 @@ export interface GameSnapshot {
   draftChosen: Record<Color, AbilityId[]>;
   draftIndex: number;
   draftDeadline: number | null;
+  /** Carta pescata per scacco ad ogni semimossa (null se quella mossa non ha dato scacco), parallelo a moves. */
+  draws: (AbilityId | null)[];
 }
 
 export type ActionError = string;
@@ -69,6 +71,8 @@ export class Game {
   moves: string[] = [];
   sans: string[] = [];
   labels: (string | null)[] = [];
+  /** Carta pescata per scacco ad ogni semimossa (null se nessuna), parallelo a moves/sans/labels. */
+  draws: (AbilityId | null)[] = [];
   seats: Record<Color, SeatInfo | null> = blank();
   clocks: Record<Color, number | null> = blank();
   /** Quando è cominciato il tempo del colore di turno; null se l'orologio è fermo. */
@@ -90,7 +94,10 @@ export class Game {
     black: { connections: 0, disconnectedAt: null },
   };
 
-  constructor(params: { id: string; variantId: string; theme: string; tcId: string; createdAt: number }) {
+  /** Generatore casuale per le pescate su scacco; iniettabile nei test, altrimenti Math.random. */
+  private readonly rng: () => number;
+
+  constructor(params: { id: string; variantId: string; theme: string; tcId: string; createdAt: number; rng?: () => number }) {
     const variant = getVariant(params.variantId);
     const tc = getTimeControl(params.tcId);
     if (!variant) throw new Error(`Variante sconosciuta: ${params.variantId}`);
@@ -103,6 +110,7 @@ export class Game {
     this.createdAt = params.createdAt;
     this.updatedAt = params.createdAt;
     this.variant = variant;
+    this.rng = params.rng ?? Math.random;
     const initial = variant.initial();
     this.needsDraft = typeof initial.withChosenAbilities === 'function';
     this.positions = [initial];
@@ -121,15 +129,23 @@ export class Game {
     game.draftIndex = snapshot.draftIndex;
     game.draftDeadline = snapshot.draftDeadline;
     if (game.draftDone()) game.applyDraftChoices();
-    for (const raw of snapshot.moves) {
+    const draws = snapshot.draws ?? [];
+    for (let i = 0; i < snapshot.moves.length; i += 1) {
+      const raw = snapshot.moves[i]!;
       const current = game.positions[game.positions.length - 1]!;
+      const actingColor = current.turn;
       const action = decodeAction(raw);
       const played = action.kind === 'move' ? current.play(action.uci) : (current.playAction?.(action) ?? null);
       if (!played) throw new Error(`Azione non valida nello storico: ${raw}`);
-      game.positions.push(played.position);
+      // Le pescate reali (decise dalla rng al momento del gioco) sono riapplicate qui
+      // tali e quali, senza richiamare la rng: evita ogni dubbio sull'ordine delle chiamate.
+      const drawn = draws[i] ?? null;
+      const resultPosition = drawn && played.position.drawCard ? (played.position.drawCard(actingColor, drawn) ?? played.position) : played.position;
+      game.positions.push(resultPosition);
       game.moves.push(action.kind === 'move' ? played.uci : raw);
       game.sans.push(played.san);
       game.labels.push(played.label ?? null);
+      game.draws.push(drawn);
     }
     game.seats = { white: snapshot.seats.white, black: snapshot.seats.black };
     game.clocks = { white: snapshot.clocks.white, black: snapshot.clocks.black };
@@ -166,6 +182,7 @@ export class Game {
       draftChosen: { white: [...this.draftChosen.white], black: [...this.draftChosen.black] },
       draftIndex: this.draftIndex,
       draftDeadline: this.draftDeadline,
+      draws: [...this.draws],
     };
   }
 
@@ -352,14 +369,16 @@ export class Game {
     const spent = this.elapsed(now);
     const clock = this.clocks[color];
     if (clock !== null) this.clocks[color] = Math.max(0, clock - spent) + this.tc.incrementMs;
-    this.positions.push(played.position);
+    const { position: resultPosition, drawn } = this.applyCheckDraw(played.position, color);
+    this.positions.push(resultPosition);
     this.moves.push(played.uci);
     this.sans.push(played.san);
     this.labels.push(played.label ?? null);
+    this.draws.push(drawn);
     this.drawOffer = null;
     this.takebackOffer = null;
     this.updatedAt = now;
-    const outcome = automaticOutcome(played.position, this.repetitions());
+    const outcome = automaticOutcome(resultPosition, this.repetitions());
     if (outcome) this.finish(outcome);
     else this.runningSince = now;
     return null;
@@ -376,17 +395,32 @@ export class Game {
     const spent = this.elapsed(now);
     const clock = this.clocks[color];
     if (clock !== null) this.clocks[color] = Math.max(0, clock - spent) + this.tc.incrementMs;
-    this.positions.push(played.position);
+    const { position: resultPosition, drawn } = this.applyCheckDraw(played.position, color);
+    this.positions.push(resultPosition);
     this.moves.push(encodeAbilityAction(id, payload));
     this.sans.push(played.san);
     this.labels.push(played.label ?? null);
+    this.draws.push(drawn);
     this.drawOffer = null;
     this.takebackOffer = null;
     this.updatedAt = now;
-    const outcome = automaticOutcome(played.position, this.repetitions());
+    const outcome = automaticOutcome(resultPosition, this.repetitions());
     if (outcome) this.finish(outcome);
     else this.runningSince = now;
     return null;
+  }
+
+  /**
+   * Chi ha appena mosso pesca una carta abilità a caso dal mazzo dei 9 se ha
+   * messo l'avversario sotto scacco (anche con un'abilità; lo scacco doppio
+   * conta comunque come un solo scacco), finché non ha esaurito le pescate.
+   */
+  private applyCheckDraw(position: Position, color: Color): { position: Position; drawn: AbilityId | null } {
+    if (!position.isCheck || !position.drawCard) return { position, drawn: null };
+    const id = ALL_ABILITY_IDS[Math.floor(this.rng() * ALL_ABILITY_IDS.length)]!;
+    const next = position.drawCard(color, id);
+    if (!next) return { position, drawn: null };
+    return { position: next, drawn: id };
   }
 
   private repetitions(): number {
@@ -441,6 +475,7 @@ export class Game {
     this.moves.pop();
     this.sans.pop();
     this.labels.pop();
+    this.draws.pop();
     this.positions.pop();
     this.drawOffer = null;
     this.runningSince = now;
@@ -463,6 +498,28 @@ export class Game {
     if (presence.connections > 0) return null;
     const since = presence.disconnectedAt;
     return since === null ? null : Math.max(0, ABANDON_MS - (now - since));
+  }
+
+  /**
+   * Redige lo stato abilità per chi guarda: `chosen`, `handCount` e `drawsUsed`
+   * sono pubblici, ma le carte in mano e l'ultima pescata di un colore si
+   * vedono solo nella vista di quel colore stesso (mai dall'avversario o da
+   * uno spettatore).
+   */
+  private extraViewFor(viewer: Color | null): DiscepoliExtraView | undefined {
+    const extra = this.position.extra;
+    if (!extra) return undefined;
+    const build = (side: Color): PlayerAbilityView => {
+      const state = extra.abilities[side];
+      const owner = viewer === side;
+      return {
+        chosen: [...state.chosen],
+        handCount: state.hand.length,
+        drawsUsed: state.drawsUsed,
+        ...(owner ? { hand: [...state.hand], lastDrawn: state.lastDrawn } : {}),
+      };
+    };
+    return { abilities: { white: build('white'), black: build('black') }, capturedOwn: extra.capturedOwn };
   }
 
   viewFor(color: Color | null, now: number): GameView {
@@ -489,7 +546,7 @@ export class Game {
       claimInMs: this.claimInMs(color, now),
       createdAt: this.createdAt,
       labels: [...this.labels],
-      extra: this.position.extra,
+      extra: this.extraViewFor(color),
       draft:
         status === 'draft'
           ? {
@@ -501,7 +558,7 @@ export class Game {
               deadline: this.draftDeadline,
             }
           : undefined,
-      abilityPreview: status === 'playing' ? this.position.abilityPreview?.() : undefined,
+      abilityPreview: status === 'playing' && color === this.turn ? this.position.abilityPreview?.() : undefined,
     };
   }
 }
