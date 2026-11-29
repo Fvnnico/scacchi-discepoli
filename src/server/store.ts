@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Visibility } from '../shared/protocol.ts';
 import { Game, type GameSnapshot } from './game.ts';
 import { newGameId } from './ids.ts';
 
@@ -32,7 +33,7 @@ export class Store {
     return [...this.games.values()];
   }
 
-  create(params: { createdAt: number; variant: string; theme: string; tcId: string }): Game {
+  create(params: { createdAt: number; variant: string; theme: string; tcId: string; visibility: Visibility }): Game {
     let id = newGameId();
     while (this.games.has(id)) id = newGameId();
     const game = new Game({
@@ -40,6 +41,7 @@ export class Store {
       variantId: params.variant,
       theme: params.theme,
       tcId: params.tcId,
+      visibility: params.visibility,
       createdAt: params.createdAt,
     });
     this.games.set(id, game);

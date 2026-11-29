@@ -22,7 +22,7 @@ describe('archivio delle partite', () => {
     const dir = tempDir();
     const clock = fakeClock();
     const store = new Store({ dataDir: dir });
-    const game = store.create({ createdAt: clock.now(), variant: 'classic', theme: 'classico', tcId: '5+3' });
+    const game = store.create({ createdAt: clock.now(), variant: 'classic', theme: 'classico', tcId: '5+3', visibility: 'private' });
     game.join('Anna', 'token-white', clock.now());
     game.join('Bruno', 'token-black', clock.now());
     game.move('white', 'e2e4', clock.now());
@@ -50,7 +50,7 @@ describe('archivio delle partite', () => {
     const dir = tempDir();
     const clock = fakeClock();
     const store = new Store({ dataDir: dir });
-    const game = store.create({ createdAt: clock.now(), variant: 'classic', theme: 'classico', tcId: '5+3' });
+    const game = store.create({ createdAt: clock.now(), variant: 'classic', theme: 'classico', tcId: '5+3', visibility: 'private' });
     store.flush();
     const snapshot = game.snapshot();
     snapshot.moves = ['z9z9'];
@@ -64,9 +64,9 @@ describe('archivio delle partite', () => {
   it('cancella le partite vecchie', () => {
     const clock = fakeClock();
     const store = new Store();
-    const old = store.create({ createdAt: clock.now(), variant: 'classic', theme: 'classico', tcId: '5+3' });
+    const old = store.create({ createdAt: clock.now(), variant: 'classic', theme: 'classico', tcId: '5+3', visibility: 'private' });
     clock.advance(GAME_TTL_MS);
-    const fresh = store.create({ createdAt: clock.now(), variant: 'classic', theme: 'classico', tcId: '5+3' });
+    const fresh = store.create({ createdAt: clock.now(), variant: 'classic', theme: 'classico', tcId: '5+3', visibility: 'private' });
     clock.advance(1);
     expect(store.sweep(clock.now())).toEqual([old.id]);
     expect(store.get(fresh.id)).toBeDefined();

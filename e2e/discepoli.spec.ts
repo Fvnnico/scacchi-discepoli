@@ -19,7 +19,7 @@ test('due amici giocano a Discepoli e usano due abilità diverse', async ({ brow
   // Anna (bianco) usa Rivolta: tutti i pedoni avanzano di una casa, nessun bersaglio da scegliere.
   const abilitaAnna = paginaAnna.locator('.card.abilities');
   await expect(abilitaAnna).toBeVisible();
-  await abilitaAnna.getByRole('button', { name: 'Discepolo', exact: false }).click();
+  await abilitaAnna.locator('.ability-card', { hasText: 'Discepolo' }).locator('.use-btn').click();
   await expect(paginaAnna.locator('.move-san').last()).toContainText('Rivolta');
   await expect(paginaBruno.locator('.move-san').last()).toContainText('Rivolta');
   await expect(paginaBruno.locator('.turn-line')).toContainText('Tocca a te');
@@ -27,7 +27,7 @@ test('due amici giocano a Discepoli e usano due abilità diverse', async ({ brow
   // Bruno (nero) usa Comunicato in maiuscolo: i pedoni bianchi retrocedono di una casa, nessun bersaglio da scegliere.
   const abilitaBruno = paginaBruno.locator('.card.abilities');
   await expect(abilitaBruno).toBeVisible();
-  await abilitaBruno.getByRole('button', { name: 'Crista', exact: false }).click();
+  await abilitaBruno.locator('.ability-card', { hasText: 'Crista' }).locator('.use-btn').click();
   await expect(paginaBruno.locator('.move-san').last()).toContainText('Comunicato in maiuscolo');
   await expect(paginaAnna.locator('.move-san').last()).toContainText('Comunicato in maiuscolo');
   await expect(paginaAnna.locator('.move')).toHaveCount(2);

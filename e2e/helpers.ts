@@ -39,10 +39,13 @@ export const playMove = async (page: Page, from: string, to: string, moves: numb
 
 export const creaPartita = async (page: Page, nome: string, tempo = '5+3', modo?: string): Promise<string> => {
   await page.goto('/');
-  await page.getByPlaceholder('Come ti chiami').fill(nome);
-  await page.getByRole('button', { name: tempo, exact: true }).click();
-  if (modo) await page.getByRole('button', { name: modo, exact: false }).click();
-  await page.getByRole('button', { name: 'Crea partita' }).click();
+  // Scope tutto al form #crea: la home mostra anche partite in corso nella striscia
+  // "In corso ora", i cui bottoni possono avere nomi di modalità ambigui con i nostri.
+  const form = page.locator('#crea');
+  await form.getByPlaceholder('Come ti chiami').fill(nome);
+  await form.getByRole('button', { name: tempo, exact: true }).click();
+  if (modo) await form.getByRole('button', { name: modo, exact: false }).click();
+  await form.getByRole('button', { name: 'Crea partita' }).click();
   await expect(page).toHaveURL(/\/partita\/[23456789a-z]{9}$/);
   const link = page.locator('output.link');
   await expect(link).toBeVisible();

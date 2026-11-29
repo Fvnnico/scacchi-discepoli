@@ -1,6 +1,7 @@
 import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
+import type { DrawShape } from 'chessground/draw';
 import type { Dests, Key } from 'chessground/types';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Color } from '../shared/variant.ts';
@@ -19,6 +20,8 @@ export interface BoardProps {
   theme: Theme;
   /** Identità (standard/variante) per casa, solo per il tema Discepoli: distingue Deso/Jodus, Crista/Living, Vnder/Looping. */
   pieceIdentities?: Map<string, Pair>;
+  /** Case toccate dall'ultima abilità usata, da evidenziare (nessun effetto sulle regole, solo visivo). */
+  highlightSquares?: string[];
   onMove(from: string, to: string): void;
 }
 
@@ -72,6 +75,14 @@ export const Board = (props: BoardProps) => {
       },
     });
   }, [props.fen, props.orientation, props.turn, props.check, props.lastMove, props.movable, props.dests]);
+
+  useEffect(() => {
+    const shapes: DrawShape[] = (props.highlightSquares ?? []).map((square) => ({
+      orig: square as Key,
+      brush: 'yellow',
+    }));
+    api.current?.setAutoShapes(shapes);
+  }, [props.highlightSquares]);
 
   useEffect(() => {
     if (!host.current || props.theme.pieceSet !== 'discepoli') return;

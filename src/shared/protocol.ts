@@ -14,11 +14,14 @@ export interface SeatView {
   connected: boolean;
 }
 
+export type Visibility = 'public' | 'private';
+
 export interface GameView {
   id: string;
   variant: string;
   theme: string;
   tc: { id: string; initialMs: number | null; incrementMs: number };
+  visibility: Visibility;
   status: 'waiting' | 'playing' | 'ended';
   seats: Record<Color, SeatView | null>;
   you: Color | null;
@@ -65,10 +68,30 @@ export interface CreateGameRequest {
   color: 'white' | 'black' | 'random';
   tc: string;
   variant: string;
+  /** Opzionale: se assente, pubblica per Discepoli (è la vetrina del sito) e privata per Classica. */
+  visibility?: Visibility;
 }
 
 export interface CreateGameResponse {
   id: string;
   token: string;
   color: Color;
+}
+
+/** Riga della lobby pubblica: solo i dati necessari a mostrare ed entrare in una stanza, mai token. */
+export interface LobbyRoom {
+  id: string;
+  variant: string;
+  theme: string;
+  tc: { id: string; initialMs: number | null; incrementMs: number };
+  status: 'waiting' | 'playing';
+  names: string[];
+  plyCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface LobbyResponse {
+  waiting: LobbyRoom[];
+  playing: LobbyRoom[];
 }

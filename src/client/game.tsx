@@ -9,14 +9,14 @@ import type { Theme } from '../shared/themes.ts';
 import { getTheme } from '../shared/themes.ts';
 import type { Color, Played, Position } from '../shared/variant.ts';
 import { opposite, replay } from '../shared/variant.ts';
-import { getVariant } from '../shared/variants.ts';
+import { getVariant, VARIANTS } from '../shared/variants.ts';
 import { gameUrl, navigate } from './app.tsx';
 import { Board } from './board.tsx';
 import { GameSocket, type ConnectionStatus } from './net.ts';
-import { computeIdentities, pieceArtUrl } from './pieceIdentity.ts';
+import { characterArtUrl, computeIdentities, pieceArtUrl, squaresChanged } from './pieceIdentity.ts';
 import { SoundPlayer } from './sound.ts';
 import { getName, getToken, saveName, saveToken } from './storage.ts';
-import { ERRORI, formatClock, nomeColore, risultato, tempoLabel } from './texts.ts';
+import { ERRORI, formatClock, NOME_ABILITA, nomeColore, risultato, tempoLabel } from './texts.ts';
 
 /** Forma del bersaglio richiesto da ciascuna abilità, solo per decidere quale selettore mostrare nel pannello. */
 const ABILITY_PAYLOAD_KIND: Record<AbilityId, 'none' | 'file' | 'square' | 'squarePair' | 'roleAndSquare'> = {
@@ -152,6 +152,16 @@ export const GamePage = ({ id }: { id: string }) => {
     [gioco],
   );
 
+  const ultimaEtichetta = view ? view.labels?.[view.moves.length - 1] ?? null : null;
+  const highlightSquares = useMemo(() => {
+    if (!gioco || !ultimaEtichetta) return [];
+    const count = gioco.positions.length - 1;
+    const before = gioco.positions[count - 1]?.fen;
+    const after = gioco.positions[count]?.fen;
+    if (!before || !after) return [];
+    return squaresChanged(before, after);
+  }, [gioco, ultimaEtichetta]);
+
   useEffect(() => {
     setAbilityId(null);
     setAbilityFirst(null);
@@ -179,6 +189,12 @@ export const GamePage = ({ id }: { id: string }) => {
       setToast(scelta(theme.phrases.check) ?? 'Scacco!');
       return;
     }
+    const etichetta = view.labels?.[count - 1];
+    if (etichetta) {
+      sound.current.play(suoni.move);
+      setToast(`⚡ ${etichetta}`);
+      return;
+    }
     if (ultima?.capture) {
       sound.current.play(suoni.capture);
       return;
@@ -191,6 +207,13 @@ export const GamePage = ({ id }: { id: string }) => {
     const timer = window.setTimeout(() => setToast(null), 2_200);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  // I banner sopra la scacchiera (toast, errore, stato connessione) la spostano in verticale senza
+  // ridimensionarla: chessground mette in cache la sua posizione e la aggiorna solo su resize/scroll,
+  // quindi i click finiscono su coordinate vecchie finché non forziamo un resize per invalidarla.
+  useEffect(() => {
+    window.dispatchEvent(new Event('resize'));
+  }, [toast, error, status]);
 
   useEffect(() => {
     if (!error) return;
@@ -366,11 +389,12 @@ export const GamePage = ({ id }: { id: string }) => {
               orientation={orientamento}
               turn={position.turn}
               check={position.isCheck}
-              lastMove={ultima ? [ultima.uci.slice(0, 2), ultima.uci.slice(2, 4)] : null}
+              lastMove={ultima && ultima.uci.length >= 4 ? [ultima.uci.slice(0, 2), ultima.uci.slice(2, 4)] : null}
               dests={position.dests()}
               movable={miaMossa}
               theme={theme}
               pieceIdentities={pieceIdentities}
+              highlightSquares={highlightSquares}
               onMove={scegli}
             />
             {promotion ? (
@@ -401,7 +425,7 @@ export const GamePage = ({ id }: { id: string }) => {
             <form class="card share" onSubmit={entra}>
               <p class="challenge">{sfidante.name} ti sfida a scacchi</p>
               <p class="hint">
-                {tempoLabel(view)} · modalità classica
+                {tempoLabel(view)} · {VARIANTS.find((v) => v.id === view.variant)?.name ?? view.variant}
               </p>
               <label class="field">
                 <span class="label">Il tuo nome</span>
@@ -565,25 +589,48 @@ export const GamePage = ({ id }: { id: string }) => {
             )}
           </div>
 
-          {miaMossa && io && position.extra && position.abilityTargets
+          {io && inCorso && position.extra && position.abilityTargets
             ? (() => {
                 const stato = position.extra.abilities[io];
-                const disponibili = stato.chosen.filter((aid) => !stato.used.includes(aid));
-                if (abilityId === null && disponibili.length === 0) return null;
+                if (stato.chosen.length === 0) return null;
                 return (
                   <div class="card abilities">
                     <div class="moves-head">
                       <span class="label">Abilità</span>
                     </div>
                     {abilityId === null ? (
-                      <div class="row">
-                        {disponibili.map((aid) => (
-                          <button class="ghost-button" type="button" onClick={() => avviaAbilita(aid)}>
-                            {nomeAbilita(aid, io)}
-                          </button>
-                        ))}
+                      <div class="ability-scroll">
+                        {stato.chosen.map((aid) => {
+                          const usata = stato.used.includes(aid);
+                          const modulo = ABILITIES[aid];
+                          const personaggio = CHARACTERS[modulo.characterId];
+                          const nomePersonaggio = personaggio?.nameByColor?.[io] ?? personaggio?.name ?? modulo.characterId;
+                          const stato3 = usata ? 'is-used' : miaMossa ? 'is-ready' : 'is-waiting';
+                          return (
+                            <div class={`ability-card ${stato3}`} key={aid}>
+                              {personaggio ? (
+                                <div class="ability-card-portrait">
+                                  <img src={characterArtUrl(io, personaggio.role, personaggio.pair)} alt={nomePersonaggio} />
+                                </div>
+                              ) : null}
+                              <p class="ability-card-name">{nomePersonaggio}</p>
+                              <p class="ability-card-desc">{NOME_ABILITA[aid]} — {modulo.text}</p>
+                              <button
+                                class="use-btn"
+                                type="button"
+                                disabled={!miaMossa || usata}
+                                onClick={() => avviaAbilita(aid)}
+                              >
+                                {usata ? 'Già usata' : miaMossa ? 'Attiva' : 'Non tocca a te'}
+                              </button>
+                            </div>
+                          );
+                        })}
                       </div>
-                    ) : ABILITY_PAYLOAD_KIND[abilityId] === 'file' ? (
+                    ) : (
+                      <div class="ability-target">
+                      <p class="hint">{nomeAbilita(abilityId, io)}</p>
+                      {ABILITY_PAYLOAD_KIND[abilityId] === 'file' ? (
                       <div class="row">
                         {position.abilityTargets(abilityId).map((file) => (
                           <button class="ghost-button" type="button" onClick={() => inviaAbilita(abilityId, { type: 'file', file })}>
@@ -666,6 +713,8 @@ export const GamePage = ({ id }: { id: string }) => {
                         >
                           Annulla
                         </button>
+                      </div>
+                      )}
                       </div>
                     )}
                   </div>

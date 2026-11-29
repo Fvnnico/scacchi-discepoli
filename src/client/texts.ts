@@ -1,5 +1,17 @@
+import type { AbilityId } from '../shared/discepoli-types.ts';
 import type { GameView } from '../shared/protocol.ts';
 import type { Color } from '../shared/variant.ts';
+
+/** Nome "da copertina" di ciascuna abilità, per schede e homepage (il testo di regola resta in shared/abilities/*.ts). */
+export const NOME_ABILITA: Record<AbilityId, string> = {
+  'purga-purga': 'Purga Purga',
+  'fuori-dai-piedi': 'Fuori dai piedi',
+  'al-patibolo': 'Al Patibolo',
+  'governo-fantoccio': 'Governo fantoccio',
+  ronin: 'Ronin',
+  rivolta: 'Rivolta',
+  'comunicato-in-maiuscolo': 'Comunicato in maiuscolo',
+};
 
 export const ERRORI: Record<string, string> = {
   partita_non_attiva: 'La partita non è in corso.',
@@ -37,6 +49,16 @@ export const MOTIVI: Record<string, string> = {
 };
 
 export const nomeColore = (color: Color): string => (color === 'white' ? 'Bianco' : 'Nero');
+
+/** Nome italiano del ruolo scacchistico, per la presentazione dei personaggi. */
+export const NOME_RUOLO: Record<string, string> = {
+  king: 'Re',
+  queen: 'Donna',
+  rook: 'Torre',
+  bishop: 'Alfiere',
+  knight: 'Cavallo',
+  pawn: 'Pedone',
+};
 
 export const formatClock = (ms: number): string => {
   const clamped = Math.max(0, ms);

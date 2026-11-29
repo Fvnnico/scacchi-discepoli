@@ -3,7 +3,7 @@ import { decodeAction, encodeAbilityAction } from '../shared/discepoli-types.ts'
 import type { AbilityId, AbilityPayload } from '../shared/discepoli-types.ts';
 import { automaticOutcome } from '../shared/rules.ts';
 import { getTimeControl, type TimeControl } from '../shared/timecontrols.ts';
-import type { GameResult, GameView } from '../shared/protocol.ts';
+import type { GameResult, GameView, LobbyRoom, Visibility } from '../shared/protocol.ts';
 import { cleanName } from '../shared/text.ts';
 import type { Color, Position, Variant } from '../shared/variant.ts';
 import { opposite } from '../shared/variant.ts';
@@ -28,6 +28,7 @@ export interface GameSnapshot {
   variant: string;
   theme: string;
   tcId: string;
+  visibility: Visibility;
   createdAt: number;
   updatedAt: number;
   moves: string[];
@@ -51,6 +52,7 @@ export class Game {
   readonly variantId: string;
   readonly theme: string;
   readonly tcId: string;
+  readonly visibility: Visibility;
   readonly createdAt: number;
   readonly tc: TimeControl;
   readonly variant: Variant;
@@ -76,7 +78,7 @@ export class Game {
     black: { connections: 0, disconnectedAt: null },
   };
 
-  constructor(params: { id: string; variantId: string; theme: string; tcId: string; createdAt: number }) {
+  constructor(params: { id: string; variantId: string; theme: string; tcId: string; visibility: Visibility; createdAt: number }) {
     const variant = getVariant(params.variantId);
     const tc = getTimeControl(params.tcId);
     if (!variant) throw new Error(`Variante sconosciuta: ${params.variantId}`);
@@ -85,6 +87,7 @@ export class Game {
     this.variantId = variant.id;
     this.theme = params.theme;
     this.tcId = tc.id;
+    this.visibility = params.visibility;
     this.tc = tc;
     this.createdAt = params.createdAt;
     this.updatedAt = params.createdAt;
@@ -106,6 +109,8 @@ export class Game {
       variantId: snapshot.variant,
       theme: snapshot.theme,
       tcId: snapshot.tcId,
+      // snapshot.visibility manca nelle partite salvate prima di questo campo.
+      visibility: snapshot.visibility ?? (snapshot.variant === 'discepoli' ? 'public' : 'private'),
       createdAt: snapshot.createdAt,
     });
     for (const raw of snapshot.moves) {
@@ -138,6 +143,7 @@ export class Game {
       variant: this.variantId,
       theme: this.theme,
       tcId: this.tcId,
+      visibility: this.visibility,
       createdAt: this.createdAt,
       updatedAt: this.updatedAt,
       moves: [...this.moves],
@@ -379,6 +385,23 @@ export class Game {
     return since === null ? null : Math.max(0, ABANDON_MS - (now - since));
   }
 
+  /** Riga per la lobby pubblica: va chiamato solo su partite pubbliche con stato 'waiting' o 'playing'. */
+  lobbyRoom(): LobbyRoom {
+    const status = this.status();
+    if (status === 'ended') throw new Error('lobbyRoom: partita finita, non va mostrata in lobby');
+    return {
+      id: this.id,
+      variant: this.variantId,
+      theme: this.theme,
+      tc: { id: this.tc.id, initialMs: this.tc.initialMs, incrementMs: this.tc.incrementMs },
+      status,
+      names: (['white', 'black'] as const).map((color) => this.seats[color]?.name).filter((name): name is string => !!name),
+      plyCount: this.moves.length,
+      createdAt: this.createdAt,
+      updatedAt: this.updatedAt,
+    };
+  }
+
   viewFor(color: Color | null, now: number): GameView {
     const seat = (side: Color) =>
       this.seats[side] ? { name: this.seats[side]!.name, connected: this.connected(side) } : null;
@@ -387,6 +410,7 @@ export class Game {
       variant: this.variantId,
       theme: this.theme,
       tc: { id: this.tc.id, initialMs: this.tc.initialMs, incrementMs: this.tc.incrementMs },
+      visibility: this.visibility,
       status: this.status(),
       seats: { white: seat('white'), black: seat('black') },
       you: color,

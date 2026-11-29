@@ -1,13 +1,17 @@
-import type { CreateGameResponse } from '../shared/protocol.ts';
+import type { CreateGameResponse, LobbyResponse, LobbyRoom } from '../shared/protocol.ts';
+import { ABILITIES } from '../shared/abilities/index.ts';
+import { CHARACTERS } from '../shared/characters/index.ts';
 import { TIME_CONTROLS } from '../shared/timecontrols.ts';
 import { MAX_NAME_LENGTH, cleanName } from '../shared/text.ts';
 import { VARIANTS } from '../shared/variants.ts';
 import { navigate } from './app.tsx';
+import { characterArtUrl } from './pieceIdentity.ts';
 import { saveName, saveToken, getName } from './storage.ts';
-import { ERRORI } from './texts.ts';
-import { useState } from 'preact/hooks';
+import { ERRORI, NOME_ABILITA, NOME_RUOLO, nomeColore } from './texts.ts';
+import { useEffect, useState } from 'preact/hooks';
 
 type ColoreScelta = 'white' | 'random' | 'black';
+type VisibilitaScelta = 'public' | 'private';
 
 const COLORI: Array<{ id: ColoreScelta; label: string }> = [
   { id: 'white', label: 'Bianco' },
@@ -15,13 +19,48 @@ const COLORI: Array<{ id: ColoreScelta; label: string }> = [
   { id: 'black', label: 'Nero' },
 ];
 
-export const Home = () => {
+const VISIBILITA: Array<{ id: VisibilitaScelta; label: string; nota: string }> = [
+  { id: 'public', label: 'Pubblica', nota: 'appare nella lobby' },
+  { id: 'private', label: 'Privata', nota: 'solo con il link' },
+];
+
+const visibilitaDiDefault = (variant: string): VisibilitaScelta => (variant === 'discepoli' ? 'public' : 'private');
+
+/**
+ * Nella variante Discepoli ogni colore sceglie solo le prime 3 abilità del registro (vedi
+ * withChosenAbilities in shared/discepoli.ts e ALL_ABILITY_IDS in server/game.ts): le altre esistono
+ * nel codice ma non sono mai scelte in una partita vera. La vetrina deve dirlo onestamente.
+ */
+const ABILITA_ATTIVE = new Set(Object.keys(ABILITIES).slice(0, 3));
+
+const relativo = (ms: number, adesso: number): string => {
+  const diff = Math.max(0, adesso - ms);
+  const minuti = Math.floor(diff / 60_000);
+  if (minuti < 1) return 'appena creata';
+  if (minuti < 60) return `creata ${minuti} min fa`;
+  const ore = Math.floor(minuti / 60);
+  return `creata ${ore} h fa`;
+};
+
+const etichettaStanza = (room: LobbyRoom): string => {
+  const variante = VARIANTS.find((v) => v.id === room.variant)?.name ?? room.variant;
+  const tc = TIME_CONTROLS.find((t) => t.id === room.tc.id)?.label ?? room.tc.id;
+  return `${variante} · ${tc}`;
+};
+
+export const CreateForm = () => {
   const [name, setName] = useState(getName());
   const [color, setColor] = useState<ColoreScelta>('white');
   const [tc, setTc] = useState('5+3');
   const [variant, setVariant] = useState(VARIANTS[0]!.id);
+  const [visibility, setVisibility] = useState<VisibilitaScelta>(visibilitaDiDefault(VARIANTS[0]!.id));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const scegliVariante = (id: string) => {
+    setVariant(id);
+    setVisibility(visibilitaDiDefault(id));
+  };
 
   const submit = async (event: Event) => {
     event.preventDefault();
@@ -37,7 +76,7 @@ export const Home = () => {
       const response = await fetch('/api/partite', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: nome, color, tc, variant }),
+        body: JSON.stringify({ name: nome, color, tc, variant, visibility }),
       });
       if (!response.ok) {
         setError(ERRORI.troppe_partite ?? 'Non riesco a creare la partita.');
@@ -54,86 +93,241 @@ export const Home = () => {
   };
 
   return (
+    <form class="card" id="crea" onSubmit={submit}>
+      <label class="field">
+        <span class="label">Il tuo nome</span>
+        <input
+          class="input"
+          value={name}
+          maxLength={MAX_NAME_LENGTH}
+          onInput={(event) => setName((event.target as HTMLInputElement).value)}
+          placeholder="Come ti chiami"
+          autocomplete="nickname"
+        />
+      </label>
+
+      <fieldset class="field">
+        <legend class="label">Colore</legend>
+        <div class="segmented">
+          {COLORI.map((option) => (
+            <button
+              type="button"
+              class={color === option.id ? 'segment is-on' : 'segment'}
+              aria-pressed={color === option.id}
+              onClick={() => setColor(option.id)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend class="label">Tempo</legend>
+        <div class="chips">
+          {TIME_CONTROLS.map((option) => (
+            <button
+              type="button"
+              class={tc === option.id ? 'chip is-on' : 'chip'}
+              aria-pressed={tc === option.id}
+              onClick={() => setTc(option.id)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend class="label">Modalità</legend>
+        <div class="modes">
+          {VARIANTS.map((option) => (
+            <button
+              type="button"
+              class={variant === option.id ? 'mode is-on' : 'mode is-off'}
+              aria-pressed={variant === option.id}
+              disabled={!option.available}
+              onClick={() => scegliVariante(option.id)}
+            >
+              <span class="mode-name">{option.name}</span>
+              <span class="mode-note">{option.note ?? 'regole normali'}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend class="label">Visibilità</legend>
+        <div class="segmented">
+          {VISIBILITA.map((option) => (
+            <button
+              type="button"
+              class={visibility === option.id ? 'segment is-on' : 'segment'}
+              aria-pressed={visibility === option.id}
+              onClick={() => setVisibility(option.id)}
+              title={option.nota}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      {error ? <p class="error">{error}</p> : null}
+
+      <button class="primary btn-block" type="submit" disabled={busy}>
+        {busy ? 'Preparo la scacchiera…' : 'Crea partita'}
+      </button>
+    </form>
+  );
+};
+
+const CastGrid = () => (
+  <section class="cast-grid">
+    <h2 class="section-title">I Discepoli</h2>
+    <div class="cast-scroll">
+      {Object.values(CHARACTERS).map((character) => {
+        const abilityId = character.abilityIds[0];
+        const attiva = abilityId !== undefined && ABILITA_ATTIVE.has(abilityId);
+        const nome = character.nameByColor?.white ?? character.name;
+        const testo = abilityId ? ABILITIES[abilityId]?.text : undefined;
+        return (
+          <article class="cast-card" key={character.id}>
+            <div class="portrait">
+              <img src={characterArtUrl('white', character.role, character.pair)} alt={nome} />
+            </div>
+            <p class="name">{nome}</p>
+            <p class="role">{NOME_RUOLO[character.role] ?? character.role}</p>
+            {abilityId && testo ? (
+              <p class={attiva ? 'ability' : 'ability is-inactive'}>
+                <b>{NOME_ABILITA[abilityId]}:</b> {testo}
+                {attiva ? null : ' — non ancora scelta in partita.'}
+              </p>
+            ) : (
+              <p class="ability is-inactive">Nessun potere, per ora.</p>
+            )}
+          </article>
+        );
+      })}
+    </div>
+  </section>
+);
+
+const LiveStrip = ({ rooms }: { rooms: LobbyRoom[] }) => {
+  if (rooms.length === 0) return null;
+  return (
+    <section class="live-strip">
+      <h2 class="section-title">In corso ora</h2>
+      <div class="live-list">
+        {rooms.map((room) => (
+          <button class="live-card" key={room.id} onClick={() => navigate(`/partita/${room.id}`)}>
+            <span class="who">
+              {room.names[0] ?? nomeColore('white')}
+              <span class="vs-dot">·</span>
+              {room.names[1] ?? 'in attesa'}
+            </span>
+            <span class="meta">{etichettaStanza(room)}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+};
+
+export const Home = () => {
+  const [lobby, setLobby] = useState<LobbyResponse | null>(null);
+
+  useEffect(() => {
+    let attivo = true;
+    const carica = async () => {
+      try {
+        const response = await fetch('/api/lobby');
+        if (!response.ok || !attivo) return;
+        setLobby((await response.json()) as LobbyResponse);
+      } catch {
+        // la vetrina resta senza la striscia "in corso ora": non blocca il resto della home
+      }
+    };
+    carica();
+    const giro = setInterval(carica, 5_000);
+    return () => {
+      attivo = false;
+      clearInterval(giro);
+    };
+  }, []);
+
+  const inCorso = [...(lobby?.waiting ?? []), ...(lobby?.playing ?? [])].slice(0, 4);
+
+  return (
     <div class="page">
       <header class="topbar">
-        <span class="wordmark">Scacchi dei Discepoli</span>
+        <span class="wordmark">
+          Scacchi dei <span class="accent">Discepoli</span>
+        </span>
+        <button class="ghost" onClick={() => navigate('/lobby')}>
+          Stanze aperte
+        </button>
       </header>
       <main class="home">
-        <h1 class="lede">
-          Sfida un amico.
-          <br />
-          Gli mandi un link e si gioca.
-        </h1>
-        <form class="card" onSubmit={submit}>
-          <label class="field">
-            <span class="label">Il tuo nome</span>
-            <input
-              class="input"
-              value={name}
-              maxLength={MAX_NAME_LENGTH}
-              onInput={(event) => setName((event.target as HTMLInputElement).value)}
-              placeholder="Come ti chiami"
-              autocomplete="nickname"
-              autofocus
-            />
-          </label>
+        <section class="hero">
+          <div class="hero-cast">
+            {['discepolo', 'looping', 'crista', 'fresh', 'pippo'].map((id, i) => {
+              const c = CHARACTERS[id]!;
+              return (
+                <img
+                  class={i === 0 ? 'char big' : 'char'}
+                  key={id}
+                  src={characterArtUrl(i % 2 === 0 ? 'white' : 'black', c.role, c.pair)}
+                  alt={c.nameByColor?.white ?? c.name}
+                />
+              );
+            })}
+          </div>
+          <h1 class="lede">
+            Scacchi veri.
+            <br />
+            Regole che <span class="accent">si rompono.</span>
+          </h1>
+          <p class="sub">
+            Gioca una classica normalissima, oppure prova i Discepoli: stessa scacchiera, ma tre dei tuoi pezzi
+            portano un potere speciale.
+          </p>
+          <div class="cta-row">
+            <button
+              class="btn btn-primary"
+              onClick={() => document.getElementById('crea')?.scrollIntoView({ behavior: 'smooth' })}
+            >
+              Gioca ora
+            </button>
+            <button class="btn btn-dark" onClick={() => navigate('/lobby')}>
+              Guarda le stanze aperte
+            </button>
+          </div>
+          <p class="cta-sub">Niente account: scegli un nome e sei in partita.</p>
+        </section>
 
-          <fieldset class="field">
-            <legend class="label">Colore</legend>
-            <div class="segmented">
-              {COLORI.map((option) => (
-                <button
-                  type="button"
-                  class={color === option.id ? 'segment is-on' : 'segment'}
-                  aria-pressed={color === option.id}
-                  onClick={() => setColor(option.id)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+        <LiveStrip rooms={inCorso} />
 
-          <fieldset class="field">
-            <legend class="label">Tempo</legend>
-            <div class="chips">
-              {TIME_CONTROLS.map((option) => (
-                <button
-                  type="button"
-                  class={tc === option.id ? 'chip is-on' : 'chip'}
-                  aria-pressed={tc === option.id}
-                  onClick={() => setTc(option.id)}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+        <CastGrid />
 
-          <fieldset class="field">
-            <legend class="label">Modalità</legend>
-            <div class="modes">
-              {VARIANTS.map((option) => (
-                <button
-                  type="button"
-                  class={variant === option.id ? 'mode is-on' : 'mode is-off'}
-                  aria-pressed={variant === option.id}
-                  disabled={!option.available}
-                  onClick={() => setVariant(option.id)}
-                >
-                  <span class="mode-name">{option.name}</span>
-                  <span class="mode-note">{option.note ?? 'regole normali'}</span>
-                </button>
-              ))}
-            </div>
-          </fieldset>
+        <section class="how">
+          <h2 class="section-title">Come funziona</h2>
+          <div class="how-steps">
+            <p class="how-step">
+              <b class="n">1</b>Scegli nome, colore, tempo e modalità qui sotto, poi crea la partita.
+            </p>
+            <p class="how-step">
+              <b class="n">2</b>Pubblica: finisce nella lobby e chiunque può entrare. Privata: manda il link al tuo
+              avversario.
+            </p>
+            <p class="how-step">
+              <b class="n">3</b>Nei Discepoli, chi gioca il Discepolo, Looping o Crista ha anche un potere da usare
+              una volta a partita.
+            </p>
+          </div>
+        </section>
 
-          {error ? <p class="error">{error}</p> : null}
-
-          <button class="primary" type="submit" disabled={busy}>
-            {busy ? 'Preparo la scacchiera…' : 'Crea partita'}
-          </button>
-        </form>
+        <CreateForm />
       </main>
       <footer class="footer">
         <span>Scacchiera e regole da lichess · GPL-3.0</span>
