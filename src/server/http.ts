@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createGzip } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import type { CreateGameRequest, CreateGameResponse } from '../shared/protocol.ts';
 import { escapeHtml } from '../shared/text.ts';
@@ -15,6 +16,9 @@ import { Hub } from './hub.ts';
 import { newToken } from './ids.ts';
 import { RateLimiter } from './limits.ts';
 import type { Store } from './store.ts';
+
+/** Estensioni testuali che vale la pena comprimere (i pezzi SVG HD pesano ~150 KB l'uno, ~50 KB compressi). */
+const COMPRESSIBLE = new Set(['.svg', '.js', '.css', '.html', '.json', '.txt']);
 
 export const MAX_GAMES = 5_000;
 const MAX_BODY = 4_096;
@@ -137,16 +141,21 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
     if (!info.isFile()) return false;
     const type = MIME[extname(target).toLowerCase()] ?? 'application/octet-stream';
     const immutable = pathname.startsWith('/assets/');
+    const ext = extname(target).toLowerCase();
+    const gzip =
+      COMPRESSIBLE.has(ext) && info.size > 1_024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
     res.writeHead(200, {
       'content-type': type,
-      'content-length': info.size,
+      ...(gzip ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : { 'content-length': info.size }),
       'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
     });
     if (req.method === 'HEAD') {
       res.end();
       return true;
     }
-    createReadStream(target).pipe(res);
+    const stream = createReadStream(target);
+    if (gzip) stream.pipe(createGzip()).pipe(res);
+    else stream.pipe(res);
     return true;
   };
 

@@ -28,3 +28,11 @@ Riferimenti usati (solo consultati, nessuna immagine copiata):
 - Trulli (cono di pietra, pinnacolo, simboli dipinti a calce): https://en.wikipedia.org/wiki/Trullo
   https://polysemi.di.ionio.gr/index.php/2019/11/18/the-cones-of-trulli/
 - Castel del Monte (pianta ottagonale): https://www.italia.it/it/puglia/fortezza-castel-del-monte
+
+--- Versione HD (2026-11-29) ---
+Stesso disegno della revisione 4 in gioco, ma senza filtri SVG (niente <filter>, fe*, <image>).
+Il tremolio "a mano" e' cotto nella geometria (rumore fisso a seme fisso, +-1.7 unita'),
+il contorno spesso e' una copia della sagoma con tratto reale (stesso spessore della vecchia dilatazione, 7 unita').
+Tratti sottili portati ad almeno 1.6 unita' sulla viewBox 512; giunzioni arrotondate.
+Motivo: Chromium rasterizza i filtri a bassa risoluzione quando l'SVG e' un background-image (chessground),
+da qui i bordi sgranati. Sostituzione diretta: stessi nomi file.
