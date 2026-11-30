@@ -3,6 +3,7 @@ import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
 import type { Dests, Key } from 'chessground/types';
+import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Color } from '../shared/variant.ts';
 import type { Theme } from '../shared/themes.ts';
@@ -30,12 +31,25 @@ export interface BoardProps {
   pieceIdentities?: Map<string, Pair>;
   /** Case toccate dall'ultima abilità usata, da evidenziare (nessun effetto sulle regole, solo visivo). */
   highlightSquares?: string[];
+  /** Modalità bersagli: le case legali si illuminano e si clicca direttamente sulla scacchiera. */
+  targeting?: BoardTargeting | null;
   onMove(from: string, to: string): void;
   /** Notifica quando un premove viene registrato o annullato (dall'utente o perché eseguito/scartato). */
   onPremoveChange?(premove: Premove | null): void;
   /** Incrementare questo numero richiede l'annullamento del premove in corso (bottone "Annulla"). */
   cancelPremoveToken?: number;
 }
+
+export interface BoardTargeting {
+  squares: string[];
+  selected: string[];
+  arrows: [string, string][];
+  onPick(square: string): void;
+  onCancel(): void;
+}
+
+const FILES = 'abcdefgh';
+const RANKS = '12345678';
 
 const toChessgroundDests = (dests: Map<string, string[]>): Dests => new Map([...dests] as [Key, Key[]][]);
 
@@ -46,6 +60,9 @@ export const Board = (props: BoardProps) => {
   onMove.current = props.onMove;
   const onPremoveChange = useRef(props.onPremoveChange);
   onPremoveChange.current = props.onPremoveChange;
+  // Mentre è attiva la selezione bersagli di un'abilità, niente frecce disegnate né premove:
+  // l'overlay .target-layer intercetta già i click, ma disabilitiamo anche la config chessground.
+  const targetingActive = !!props.targeting;
 
   useEffect(() => {
     if (!host.current) return;
@@ -59,7 +76,7 @@ export const Board = (props: BoardProps) => {
       highlight: { lastMove: true, check: true },
       draggable: { enabled: true, showGhost: true },
       selectable: { enabled: true },
-      drawable: { enabled: true, visible: true },
+      drawable: { enabled: !targetingActive, visible: true },
       movable: {
         free: false,
         color: props.interactive && props.seat ? props.seat : undefined,
@@ -70,7 +87,7 @@ export const Board = (props: BoardProps) => {
         },
       },
       premovable: {
-        enabled: props.interactive && !!props.seat,
+        enabled: props.interactive && !!props.seat && !targetingActive,
         showDests: true,
         events: {
           set: (orig: Key, dest: Key) => onPremoveChange.current?.({ from: orig, to: dest }),
@@ -102,19 +119,32 @@ export const Board = (props: BoardProps) => {
         color: props.interactive && props.seat ? props.seat : undefined,
         dests: toChessgroundDests(props.dests),
       },
+      drawable: {
+        enabled: !targetingActive,
+      },
       premovable: {
-        enabled: props.interactive && !!props.seat,
+        enabled: props.interactive && !!props.seat && !targetingActive,
       },
     });
-  }, [props.fen, props.orientation, props.turn, props.check, props.lastMove, props.seat, props.interactive, props.dests]);
+  }, [
+    props.fen,
+    props.orientation,
+    props.turn,
+    props.check,
+    props.lastMove,
+    props.seat,
+    props.interactive,
+    props.dests,
+    targetingActive,
+  ]);
 
   useEffect(() => {
     // deve girare dopo l'effetto .set() sopra, quando il turno passa al colore del giocatore:
     // playPremove() tenta la mossa in sospeso sulla posizione corrente e la scarta se non più legale
-    if (props.interactive && props.seat && props.turn === props.seat) {
+    if (props.interactive && props.seat && props.turn === props.seat && !targetingActive) {
       api.current?.playPremove();
     }
-  }, [props.turn, props.seat, props.interactive]);
+  }, [props.turn, props.seat, props.interactive, targetingActive]);
 
   useEffect(() => {
     if (props.cancelPremoveToken === undefined) return;
@@ -126,8 +156,24 @@ export const Board = (props: BoardProps) => {
       orig: square as Key,
       brush: 'yellow',
     }));
+    for (const [orig, dest] of props.targeting?.arrows ?? []) {
+      shapes.push({ orig: orig as Key, dest: dest as Key, brush: 'green' });
+    }
     api.current?.setAutoShapes(shapes);
-  }, [props.highlightSquares]);
+  }, [props.highlightSquares, props.targeting?.arrows]);
+
+  const targeting = props.targeting ?? null;
+  // Il listener di Esc è registrato una volta sola al mount (non quando compare il targeting):
+  // gli effetti di Preact girano dopo il paint e un Esc rapido su un runner lento andava perso.
+  const onCancel = useRef<(() => void) | null>(null);
+  onCancel.current = targeting ? targeting.onCancel : null;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onCancel.current?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     if (!host.current || props.theme.pieceSet !== 'discepoli') return;
@@ -144,5 +190,44 @@ export const Board = (props: BoardProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.fen, props.theme, props.pieceIdentities, props.orientation]);
 
-  return <div class={`board theme-${props.theme.pieceSet}`} ref={host} />;
+  const cells: JSX.Element[] = [];
+  if (targeting) {
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const file = props.orientation === 'white' ? col : 7 - col;
+        const rank = props.orientation === 'white' ? 7 - row : row;
+        const sq = `${FILES[file]}${RANKS[rank]}`;
+        const legal = targeting.squares.includes(sq);
+        const chosen = targeting.selected.includes(sq);
+        cells.push(
+          <div
+            key={sq}
+            data-sq={sq}
+            class={`target-cell ${legal ? 'is-target' : ''} ${chosen ? 'is-chosen' : ''}`}
+            onClick={() => {
+              if (legal) targeting.onPick(sq);
+            }}
+          />,
+        );
+      }
+    }
+  }
+
+  return (
+    <div class="board">
+      <div class={`board-host theme-${props.theme.pieceSet}`} ref={host} />
+      {targeting ? (
+        <div
+          class="target-layer"
+          aria-hidden="true"
+          onContextMenu={(event) => {
+            event.preventDefault();
+            targeting.onCancel();
+          }}
+        >
+          {cells}
+        </div>
+      ) : null}
+    </div>
+  );
 };
