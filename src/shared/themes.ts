@@ -1,3 +1,5 @@
+import type { AbilityId } from './discepoli-types.ts';
+
 export type SynthNote = {
   freq: number;
   endFreq?: number;
@@ -7,7 +9,7 @@ export type SynthNote = {
   delay?: number;
 };
 
-export type SoundName = 'move' | 'capture' | 'check' | 'end' | 'start';
+export type SoundName = 'move' | 'capture' | 'check' | 'checkmate' | 'end' | 'start' | 'cardPlay';
 
 export type PhraseName = 'start' | 'check' | 'capture' | 'checkmate' | 'win' | 'lose' | 'draw' | 'resign';
 
@@ -24,6 +26,8 @@ export interface Theme {
   pieceSet: string;
   board: { light: string; dark: string; lastMove: string; check: string; selected: string };
   sounds: Record<SoundName, SynthNote[]>;
+  /** Un suono sintetizzato distinto per ciascuna delle 9 abilità, giocato quando una carta viene usata. */
+  abilitySounds: Record<AbilityId, SynthNote[]>;
   phrases: Record<PhraseName, string[]>;
 }
 
@@ -37,6 +41,13 @@ const classicSounds: Theme['sounds'] = {
     { freq: 660, duration: 0.09, type: 'sine', gain: 0.3 },
     { freq: 880, duration: 0.12, type: 'sine', gain: 0.3, delay: 0.09 },
   ],
+  /** Distinto dal check: più lungo e discendente, per segnare la fine netta della partita. */
+  checkmate: [
+    { freq: 880, duration: 0.1, type: 'square', gain: 0.28 },
+    { freq: 660, duration: 0.12, type: 'square', gain: 0.28, delay: 0.1 },
+    { freq: 440, duration: 0.14, type: 'square', gain: 0.3, delay: 0.22 },
+    { freq: 220, endFreq: 110, duration: 0.4, type: 'sawtooth', gain: 0.3, delay: 0.36 },
+  ],
   end: [
     { freq: 523, duration: 0.16, type: 'sine', gain: 0.3 },
     { freq: 392, duration: 0.16, type: 'sine', gain: 0.3, delay: 0.16 },
@@ -45,6 +56,67 @@ const classicSounds: Theme['sounds'] = {
   start: [
     { freq: 392, duration: 0.1, type: 'sine', gain: 0.25 },
     { freq: 587, duration: 0.14, type: 'sine', gain: 0.25, delay: 0.1 },
+  ],
+  /** Breve "whoosh" quando si lancia una carta abilità, prima della risposta del server. */
+  cardPlay: [
+    { freq: 900, endFreq: 260, duration: 0.14, type: 'sawtooth', gain: 0.14 },
+  ],
+};
+
+/**
+ * Un suono distinto per ciascuna delle 9 abilità, pensato per richiamarne il personaggio:
+ * Jodus è il boia (colpo di spada), Crista la portavoce (tromba), Vnder il cavaliere
+ * sleale (doppio salto), il Discepolo la folla che si ammutina, eccetera.
+ */
+const abilitySounds: Record<AbilityId, SynthNote[]> = {
+  // Jodus — Al patibolo: due colpi di lama metallici e secchi.
+  'al-patibolo': [
+    { freq: 1400, endFreq: 500, duration: 0.05, type: 'sawtooth', gain: 0.3 },
+    { freq: 1100, endFreq: 300, duration: 0.09, type: 'sawtooth', gain: 0.32, delay: 0.07 },
+  ],
+  // Crista — Comunicato in maiuscolo: una piccola fanfara di tromba, tre note che salgono.
+  'comunicato-in-maiuscolo': [
+    { freq: 392, duration: 0.09, type: 'sawtooth', gain: 0.22 },
+    { freq: 523, duration: 0.09, type: 'sawtooth', gain: 0.24, delay: 0.09 },
+    { freq: 659, duration: 0.18, type: 'sawtooth', gain: 0.26, delay: 0.18 },
+  ],
+  // Vnder — Ban evasion: due salti rapidi e acuti, come il doppio balzo del cavallo.
+  'ban-evasion': [
+    { freq: 520, endFreq: 780, duration: 0.07, type: 'triangle', gain: 0.26 },
+    { freq: 620, endFreq: 940, duration: 0.08, type: 'triangle', gain: 0.28, delay: 0.1 },
+  ],
+  // Discepolo — Rivolta: un brontolio di folla, note vicine e un po' stonate che si accavallano.
+  rivolta: [
+    { freq: 140, duration: 0.22, type: 'sawtooth', gain: 0.16 },
+    { freq: 150, duration: 0.22, type: 'square', gain: 0.1, delay: 0.03 },
+    { freq: 170, duration: 0.2, type: 'sawtooth', gain: 0.14, delay: 0.08 },
+  ],
+  // Fresh (il Re) — Purga Purga: un colpo grave e regale, come un gong basso.
+  'purga-purga': [
+    { freq: 196, endFreq: 98, duration: 0.3, type: 'triangle', gain: 0.32 },
+    { freq: 98, duration: 0.25, type: 'sine', gain: 0.2, delay: 0.04 },
+  ],
+  // Pippo (la Donna) — Fuori dai piedi: uno spintone secco, su e giù in fretta.
+  'fuori-dai-piedi': [
+    { freq: 300, endFreq: 700, duration: 0.05, type: 'square', gain: 0.22 },
+    { freq: 700, endFreq: 200, duration: 0.07, type: 'square', gain: 0.2, delay: 0.05 },
+  ],
+  // Living — Governo fantoccio: due note pizzicate come fili di marionetta.
+  'governo-fantoccio': [
+    { freq: 440, duration: 0.05, type: 'triangle', gain: 0.22 },
+    { freq: 554, duration: 0.05, type: 'triangle', gain: 0.22, delay: 0.09 },
+    { freq: 440, duration: 0.08, type: 'triangle', gain: 0.2, delay: 0.18 },
+  ],
+  // Deso — Manda la mappa: due bip da radio, come una trasmissione breve.
+  'manda-la-mappa': [
+    { freq: 1200, duration: 0.04, type: 'square', gain: 0.18 },
+    { freq: 1200, duration: 0.04, type: 'square', gain: 0.18, delay: 0.09 },
+  ],
+  // Looping — Ronin: una piccola melodia errante che torna a casa.
+  ronin: [
+    { freq: 330, duration: 0.08, type: 'triangle', gain: 0.22 },
+    { freq: 392, duration: 0.08, type: 'triangle', gain: 0.22, delay: 0.1 },
+    { freq: 330, duration: 0.14, type: 'triangle', gain: 0.24, delay: 0.2 },
   ],
 };
 
@@ -61,6 +133,7 @@ export const classico: Theme = {
     selected: 'rgba(20, 85, 30, 0.5)',
   },
   sounds: classicSounds,
+  abilitySounds,
   phrases: {
     start: ['La partita comincia. Buona fortuna!'],
     check: ['Scacco!'],
@@ -87,6 +160,7 @@ export const discepoli: Theme = {
     selected: 'rgba(20, 85, 30, 0.5)',
   },
   sounds: classicSounds,
+  abilitySounds,
   phrases: {
     start: ['I Discepoli sono in campo. Buona fortuna!'],
     check: ['Scacco!'],

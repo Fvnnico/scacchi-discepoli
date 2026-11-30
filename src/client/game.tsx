@@ -5,6 +5,7 @@ import { banEvasionPaths } from '../shared/abilities/ban-evasion.ts';
 import { ABILITIES } from '../shared/abilities/index.ts';
 import { CHARACTERS } from '../shared/characters/index.ts';
 import { MAX_DRAWS_PER_PLAYER, type AbilityId, type AbilityPayload } from '../shared/discepoli-types.ts';
+import { EMOTE_COOLDOWN_MS, type EmoteId } from '../shared/emotes.ts';
 import { makePgn } from '../shared/pgn.ts';
 import type { DraftView, GameView } from '../shared/protocol.ts';
 import type { Theme } from '../shared/themes.ts';
@@ -13,14 +14,26 @@ import type { Color, Played, Position } from '../shared/variant.ts';
 import { opposite, replay } from '../shared/variant.ts';
 import { getVariant, VARIANTS } from '../shared/variants.ts';
 import { gameUrl, navigate } from './app.tsx';
-import { CodexButton } from './codex.tsx';
+import { AudioControl } from './audioControl.tsx';
 import { Board, type BoardTargeting, type Premove } from './board.tsx';
 import { bot } from './bot/manager.ts';
+import { CodexButton } from './codex.tsx';
+import { Confetti } from './confetti.tsx';
+import { EMOTE_META } from './emoteMeta.ts';
+import { EmoteIcon, EmotePicker } from './emotes.tsx';
 import { capturedTrophies, materialValue, pieceIconUrl, ROLE_DISPLAY_ORDER } from './material.ts';
 import { GameSocket, type ConnectionStatus } from './net.ts';
 import { characterArtUrl, computeIdentities, pieceArtUrl, squaresChanged } from './pieceIdentity.ts';
-import { SoundPlayer } from './sound.ts';
-import { getBotConfig, getName, getToken, saveName, saveToken } from './storage.ts';
+import { EMOTE_POP, SoundPlayer } from './sound.ts';
+import {
+  getBotConfig,
+  getEmotesMuted,
+  getName,
+  getToken,
+  saveEmotesMuted,
+  saveName,
+  saveToken,
+} from './storage.ts';
 import { ERRORI, formatClock, NOME_ABILITA, NOME_RUOLO, nomeColore, risultato, tempoLabel } from './texts.ts';
 import { ThemePicker } from './themePicker.tsx';
 
@@ -310,6 +323,9 @@ export const GamePage = ({ id }: { id: string }) => {
   const [abilitySquares, setAbilitySquares] = useState<string[]>([]);
   const [banOrigin, setBanOrigin] = useState<string | null>(null);
   const [banMid, setBanMid] = useState<string | null>(null);
+  const [cardFly, setCardFly] = useState<{ aid: AbilityId; color: Color } | null>(null);
+  const [emotesMuted, setEmotesMuted] = useState(() => getEmotesMuted());
+  const [incomingEmote, setIncomingEmote] = useState<{ id: EmoteId; at: number } | null>(null);
   const [reviewIndex, setReviewIndex] = useState<number | null>(null);
   const [premove, setPremove] = useState<Premove | null>(null);
   const [cancelPremoveToken, setCancelPremoveToken] = useState(0);
@@ -319,6 +335,10 @@ export const GamePage = ({ id }: { id: string }) => {
   const seenMoves = useRef<number | null>(null);
   const seenDraws = useRef<number | null>(null);
   const listeMosse = useRef<HTMLOListElement>(null);
+  const emotesMutedRef = useRef(emotesMuted);
+  useEffect(() => {
+    emotesMutedRef.current = emotesMuted;
+  }, [emotesMuted]);
 
   // Partita contro il bot: il bot è un secondo giocatore gestito nel browser (Web Worker con Stockfish).
   const contro_bot = getBotConfig(id) !== null;
@@ -350,6 +370,11 @@ export const GamePage = ({ id }: { id: string }) => {
       onError: (code) => setError(ERRORI[code] ?? 'Qualcosa non ha funzionato.'),
       onStatus: setStatus,
       onGone: () => setGone(true),
+      onEmote: (_from, emoteId) => {
+        if (emotesMutedRef.current) return;
+        sound.current.play(EMOTE_POP);
+        setIncomingEmote({ id: emoteId, at: Date.now() });
+      },
     });
     socket.current = connection;
     connection.connect();
@@ -488,7 +513,7 @@ export const GamePage = ({ id }: { id: string }) => {
     if (precedente === null || count <= precedente || !position) return;
     const suoni = theme.sounds;
     if (view.status === 'ended') {
-      sound.current.play(suoni.end);
+      sound.current.play(view.result?.reason === 'checkmate' ? suoni.checkmate : suoni.end);
       return;
     }
     if (position.isCheck) {
@@ -514,6 +539,18 @@ export const GamePage = ({ id }: { id: string }) => {
     const timer = window.setTimeout(() => setToast(null), 2_200);
     return () => window.clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    if (!cardFly) return;
+    const timer = window.setTimeout(() => setCardFly(null), 900);
+    return () => window.clearTimeout(timer);
+  }, [cardFly]);
+
+  useEffect(() => {
+    if (!incomingEmote) return;
+    const timer = window.setTimeout(() => setIncomingEmote(null), 2_400);
+    return () => window.clearTimeout(timer);
+  }, [incomingEmote]);
 
   // I banner sopra la scacchiera (toast, errore, stato connessione) la spostano in verticale senza
   // ridimensionarla: chessground mette in cache la sua posizione e la aggiorna solo su resize/scroll,
@@ -598,6 +635,9 @@ export const GamePage = ({ id }: { id: string }) => {
   };
 
   const inviaAbilita = (id: AbilityId, payload: AbilityPayload) => {
+    sound.current.play(theme.sounds.cardPlay);
+    sound.current.play(theme.abilitySounds[id]);
+    if (io) setCardFly({ aid: id, color: io });
     invia({ t: 'ability', id, payload });
     resetAbilita();
   };
@@ -760,6 +800,7 @@ export const GamePage = ({ id }: { id: string }) => {
         <span class="wordmark small">Scacchi dei Discepoli</span>
         <div class="topbar-actions">
           <ThemePicker />
+          <AudioControl sound={sound.current} />
           {view.variant === 'discepoli' ? <CodexButton /> : null}
           <button class="ghost" type="button" onClick={() => setFlipped((value) => !value)} aria-label="Gira la scacchiera">
             ⇅
@@ -783,6 +824,19 @@ export const GamePage = ({ id }: { id: string }) => {
           </button>
         </div>
       ) : null}
+
+      {view.series ? (
+        <div class="series-score" aria-label="Punteggio di serie nelle rivincite">
+          <span class="series-name">{view.series.names[0]}</span>
+          <span class="series-tally">
+            {view.series.wins[0]} – {view.series.wins[1]}
+            {view.series.draws > 0 ? ` (${view.series.draws} ${view.series.draws === 1 ? 'patta' : 'patte'})` : ''}
+          </span>
+          <span class="series-name">{view.series.names[1]}</span>
+        </div>
+      ) : null}
+
+      {view.result && view.result.winner === io ? <Confetti /> : null}
 
       {view.status === 'draft' && view.draft ? (
         <main class="game is-draft">
@@ -817,6 +871,17 @@ export const GamePage = ({ id }: { id: string }) => {
             }
             pensa={contro_bot && botPensa && view.you !== (orientamento === 'white' ? 'black' : 'white')}
           />
+          {incomingEmote ? (
+            <div class="emote-bubble" aria-live="polite">
+              <EmoteIcon id={incomingEmote.id} />
+              <span>{EMOTE_META[incomingEmote.id].label}</span>
+            </div>
+          ) : null}
+          {cardFly ? (
+            <div class={`card-fly is-${cardFly.color}`} aria-hidden="true">
+              <span class="card-fly-name">{NOME_ABILITA[cardFly.aid]}</span>
+            </div>
+          ) : null}
           <div class="board-wrap">
             <Board
               fen={displayPosition!.fen}
@@ -1086,6 +1151,27 @@ export const GamePage = ({ id }: { id: string }) => {
               </ol>
             )}
           </div>
+
+          {io ? (
+            <div class="card emote-panel">
+              <div class="emote-panel-head">
+                <span class="label">Reazioni rapide</span>
+                <button
+                  class="ghost"
+                  type="button"
+                  aria-pressed={emotesMuted}
+                  onClick={() => {
+                    const next = !emotesMuted;
+                    setEmotesMuted(next);
+                    saveEmotesMuted(next);
+                  }}
+                >
+                  {emotesMuted ? 'Reazioni avversario silenziate' : 'Silenzia le reazioni dell’avversario'}
+                </button>
+              </div>
+              <EmotePicker cooldownMs={EMOTE_COOLDOWN_MS} onSend={(emoteId) => invia({ t: 'emote', id: emoteId })} />
+            </div>
+          ) : null}
 
           {io ? (
             <div class="actions">

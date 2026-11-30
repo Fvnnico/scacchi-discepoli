@@ -1,5 +1,6 @@
 import type { ChaosId } from './caos.ts';
 import type { AbilityId, AbilityPayload, DiscepoliExtraState } from './discepoli-types.ts';
+import type { EmoteId } from './emotes.ts';
 import type { Color } from './variant.ts';
 
 /**
@@ -46,6 +47,18 @@ export interface DraftView {
   deadline: number | null;
 }
 
+/**
+ * Punteggio di serie nelle rivincite: segue i due nomi attraverso la catena di
+ * rematch (i colori si scambiano a ogni rivincita, i nomi no). `names` è
+ * l'ordine stabilito alla fine della prima partita della serie; `wins` è
+ * parallelo a `names`.
+ */
+export interface SeriesScoreView {
+  names: [string, string];
+  wins: [number, number];
+  draws: number;
+}
+
 export interface GameView {
   id: string;
   /** Modificatore Caos della partita (se la modalità è attiva): annunciato a inizio partita e mostrato in un badge. */
@@ -74,6 +87,8 @@ export interface GameView {
   extra?: DiscepoliExtraView;
   /** Presente solo quando status è 'draft'. */
   draft?: DraftView;
+  /** Punteggio di serie nelle rivincite; presente solo a partire dalla seconda partita della serie. */
+  series?: SeriesScoreView;
   /**
    * Conteggio dei pezzi coinvolti se un'abilità fosse attivata ora (Comunicato, Ronin).
    * Presente solo nella vista di chi deve muovere: altrimenti rivelerebbe all'avversario
@@ -95,6 +110,7 @@ export type ClientMessage =
   | { t: 'takeback'; a: Answer }
   | { t: 'rematch'; a: Answer }
   | { t: 'claim' }
+  | { t: 'emote'; id: EmoteId }
   | { t: 'ping' };
 
 export type ServerMessage =
@@ -102,6 +118,7 @@ export type ServerMessage =
   | { t: 'joined'; token: string; color: Color }
   | { t: 'moveTo'; id: string; token: string }
   | { t: 'error'; code: string }
+  | { t: 'emote'; from: Color; id: EmoteId }
   | { t: 'pong' };
 
 export interface CreateGameRequest {

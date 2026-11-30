@@ -3,11 +3,12 @@ import type { Role } from 'chessops/types';
 import type { WebSocket } from 'ws';
 import { ABILITIES } from '../shared/abilities/index.ts';
 import type { AbilityId, AbilityPayload } from '../shared/discepoli-types.ts';
+import { EMOTE_COOLDOWN_MS, isEmoteId, type EmoteId } from '../shared/emotes.ts';
 import { MAX_WS_PAYLOAD } from '../shared/protocol.ts';
 import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
 import type { Color } from '../shared/variant.ts';
 import { opposite } from '../shared/variant.ts';
-import type { Game } from './game.ts';
+import { applyResultToSeries, type Game } from './game.ts';
 import { newToken } from './ids.ts';
 import { RateLimiter } from './limits.ts';
 import type { Store } from './store.ts';
@@ -19,6 +20,7 @@ interface Client {
   hello: boolean;
   alive: boolean;
   hits: RateLimiter;
+  emoteHits: RateLimiter;
 }
 
 const send = (ws: WebSocket, message: ServerMessage) => {
@@ -94,6 +96,8 @@ const parse = (raw: string): ClientMessage | null => {
       return { t: 'resign' };
     case 'claim':
       return { t: 'claim' };
+    case 'emote':
+      return isEmoteId(message.id) ? { t: 'emote', id: message.id } : null;
     case 'ping':
       return { t: 'ping' };
     default:
@@ -118,7 +122,15 @@ export class Hub {
       ws.close(4004, 'partita_inesistente');
       return;
     }
-    const client: Client = { ws, game, color: null, hello: false, alive: true, hits: new RateLimiter(10_000, 60) };
+    const client: Client = {
+      ws,
+      game,
+      color: null,
+      hello: false,
+      alive: true,
+      hits: new RateLimiter(10_000, 60),
+      emoteHits: new RateLimiter(EMOTE_COOLDOWN_MS, 1),
+    };
     let room = this.rooms.get(gameId);
     if (!room) {
       room = new Set();
@@ -255,6 +267,9 @@ export class Hub {
       case 'claim':
         error = game.claim(color, now);
         break;
+      case 'emote':
+        this.handleEmote(client, message.id);
+        return;
       default:
         error = 'messaggio_non_valido';
     }
@@ -290,6 +305,14 @@ export class Hub {
         tcId: game.tcId,
         visibility: game.visibility,
       });
+      const series = applyResultToSeries(
+        { seriesOrder: game.seriesOrder, seriesWins: game.seriesWins, seriesDraws: game.seriesDraws },
+        game.seats,
+        game.result!,
+      );
+      next.seriesOrder = series.seriesOrder;
+      next.seriesWins = series.seriesWins;
+      next.seriesDraws = series.seriesDraws;
       const token = newToken();
       next.seat(opposite(color), game.seats[color]!.name, token, now);
       game.rematchId = next.id;
@@ -334,6 +357,19 @@ export class Hub {
     for (const client of this.rooms.get(game.id) ?? []) {
       const target = client.color === color ? token : client.color === offerer ? game.rematchToken : null;
       if (target) send(client.ws, { t: 'moveTo', id: next.id, token: target });
+    }
+  }
+
+  /** Trasmette una reazione rapida agli altri in stanza, con un raffreddamento per connessione. */
+  private handleEmote(client: Client, id: EmoteId): void {
+    const color = client.color;
+    if (!color) return;
+    if (!client.emoteHits.allow('emote', this.now())) {
+      send(client.ws, { t: 'error', code: 'emote_troppo_presto' });
+      return;
+    }
+    for (const other of this.rooms.get(client.game.id) ?? []) {
+      if (other !== client) send(other.ws, { t: 'emote', from: color, id });
     }
   }
 

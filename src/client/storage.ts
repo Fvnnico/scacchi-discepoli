@@ -1,6 +1,9 @@
 const TOKEN_PREFIX = 'sdd.token.';
 const NAME_KEY = 'sdd.name';
 const VISUAL_THEME_KEY = 'sdd.visualTheme';
+const AUDIO_MUTED_KEY = 'sdd.audio.muted';
+const AUDIO_VOLUME_KEY = 'sdd.audio.volume';
+const EMOTES_MUTED_KEY = 'sdd.emotesMuted';
 
 const read = (key: string): string | null => {
   try {
@@ -24,6 +27,18 @@ export const getName = (): string => read(NAME_KEY) ?? '';
 export const saveName = (name: string): void => write(NAME_KEY, name);
 export const getVisualTheme = (): string | null => read(VISUAL_THEME_KEY);
 export const saveVisualTheme = (themeId: string): void => write(VISUAL_THEME_KEY, themeId);
+
+export const getAudioMuted = (): boolean => read(AUDIO_MUTED_KEY) === '1';
+export const saveAudioMuted = (muted: boolean): void => write(AUDIO_MUTED_KEY, muted ? '1' : '0');
+
+export const getAudioVolume = (): number => {
+  const raw = Number(read(AUDIO_VOLUME_KEY));
+  return Number.isFinite(raw) && raw >= 0 && raw <= 1 ? raw : 1;
+};
+export const saveAudioVolume = (volume: number): void => write(AUDIO_VOLUME_KEY, String(Math.min(1, Math.max(0, volume))));
+
+export const getEmotesMuted = (): boolean => read(EMOTES_MUTED_KEY) === '1';
+export const saveEmotesMuted = (muted: boolean): void => write(EMOTES_MUTED_KEY, muted ? '1' : '0');
 
 /** Configurazione di una partita contro il bot: livello scelto e token del posto del bot (dopo l'ingresso). */
 export interface BotConfig {

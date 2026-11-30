@@ -2231,6 +2231,214 @@ legend.label {
   }
 }
 
+/* -------- interruttore audio -------- */
+.board-area {
+  position: relative;
+}
+
+.audio-control {
+  position: relative;
+}
+
+.audio-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  min-width: 180px;
+  padding: 14px;
+}
+
+.volume-slider {
+  width: 100%;
+  accent-color: var(--brass);
+}
+
+/* -------- punteggio di serie -------- */
+.series-score {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+  background: var(--cream);
+  color: var(--brown-deep);
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.series-tally {
+  color: var(--red-deep);
+  font-weight: 700;
+}
+
+/* -------- reazioni rapide -------- */
+.emote-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.emote-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.emote-btn {
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+}
+
+.emote-icon {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+.emote-bubble {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--brass);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.86rem;
+  box-shadow: 0 4px 0 rgba(18, 10, 6, 0.3);
+  animation: emote-pop 2.4s ease forwards;
+}
+
+.emote-bubble .emote-icon {
+  width: 20px;
+  height: 20px;
+}
+
+@keyframes emote-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.85);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  82% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.92);
+  }
+}
+
+/* -------- lancio della carta abilità -------- */
+.card-fly {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 35;
+  padding: 8px 16px;
+  border-radius: 12px;
+  border: 2.5px solid var(--ink);
+  background: var(--cream);
+  color: var(--brown-deep);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9rem;
+  box-shadow: 0 4px 0 rgba(18, 10, 6, 0.3);
+  pointer-events: none;
+  animation: card-fly 900ms ease-out forwards;
+}
+
+.card-fly.is-black {
+  background: var(--brown);
+  color: var(--cream);
+}
+
+@keyframes card-fly {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -30%) scale(0.6) rotate(-6deg);
+  }
+  25% {
+    opacity: 1;
+    transform: translate(-50%, -55%) scale(1.05) rotate(2deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -70%) scale(0.85) rotate(0deg);
+  }
+}
+
+/* -------- coriandoli e flash di vittoria -------- */
+.confetti-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: -20px;
+  width: 8px;
+  height: 14px;
+  background: var(--color, var(--brass));
+  opacity: 0.9;
+  border-radius: 2px;
+  animation: confetti-fall var(--duration, 1.8s) linear var(--delay, 0s) forwards;
+}
+
+@keyframes confetti-fall {
+  0% {
+    transform: translateY(-10vh) rotate(0deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(110vh) rotate(540deg);
+    opacity: 0.6;
+  }
+}
+
+.victory-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: radial-gradient(circle, var(--brass) 0%, transparent 70%);
+  opacity: 0.35;
+  pointer-events: none;
+  animation: victory-flash-fade 1.2s ease-out forwards;
+}
+
+@keyframes victory-flash-fade {
+  0% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 .banner.is-chaos {
   background: color-mix(in srgb, var(--accent, #c9a227) 22%, transparent);
   border: 1px solid var(--accent, #c9a227);
