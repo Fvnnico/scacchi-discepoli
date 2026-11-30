@@ -1,14 +1,14 @@
 import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
-import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
 import type { Dests, Key } from 'chessground/types';
 import type { JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Color } from '../shared/variant.ts';
 import type { Theme } from '../shared/themes.ts';
 import type { Pair } from './pieceIdentity.ts';
 import { pieceArtUrl, pieceBoard } from './pieceIdentity.ts';
+import { getReducedMotion, REDUCED_MOTION_CHANGE_EVENT } from './storage.ts';
 
 export interface Premove {
   from: string;
@@ -55,6 +55,16 @@ type PieceEl = HTMLElement & { cgKey?: string; cgArtPair?: Pair };
 const TRACKED = ['rook', 'bishop', 'knight'] as const;
 const FEN_CHAR: Record<string, string> = { rook: 'r', bishop: 'b', knight: 'n' };
 
+let cachedBoardFen = '';
+let cachedBoardMap = new Map<string, string>();
+const memoPieceBoard = (fen: string): Map<string, string> => {
+  if (fen !== cachedBoardFen) {
+    cachedBoardFen = fen;
+    cachedBoardMap = pieceBoard(fen);
+  }
+  return cachedBoardMap;
+};
+
 const setBg = (el: HTMLElement, value: string) => {
   if (el.style.backgroundImage !== value) el.style.backgroundImage = value;
 };
@@ -77,7 +87,7 @@ export const syncPieceArt = (
     return;
   }
   const identities = state.identities ?? new Map<string, Pair>();
-  const board = pieceBoard(state.fen);
+  const board = memoPieceBoard(state.fen);
   const dragging = host.querySelector<PieceEl>('piece.dragging');
   for (const el of pieces) {
     const role = TRACKED.find((r) => el.classList.contains(r));
@@ -108,11 +118,23 @@ const toChessgroundDests = (dests: Map<string, string[]>): Dests => new Map([...
 
 export const Board = (props: BoardProps) => {
   const host = useRef<HTMLDivElement>(null);
+  const targetLayerRef = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const onMove = useRef(props.onMove);
   onMove.current = props.onMove;
   const onPremoveChange = useRef(props.onPremoveChange);
   onPremoveChange.current = props.onPremoveChange;
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() => getReducedMotion());
+
+  useEffect(() => {
+    const onMotionChange = (event: Event) => {
+      const detail = (event as CustomEvent<boolean>).detail;
+      setReducedMotion(typeof detail === 'boolean' ? detail : getReducedMotion());
+    };
+    window.addEventListener(REDUCED_MOTION_CHANGE_EVENT, onMotionChange);
+    return () => window.removeEventListener(REDUCED_MOTION_CHANGE_EVENT, onMotionChange);
+  }, []);
+
   // Mentre è attiva la selezione bersagli di un'abilità, niente frecce disegnate né premove:
   // l'overlay .target-layer intercetta già i click, ma disabilitiamo anche la config chessground.
   const targetingActive = !!props.targeting;
@@ -125,7 +147,7 @@ export const Board = (props: BoardProps) => {
       orientation: props.orientation,
       turnColor: props.turn,
       coordinates: true,
-      animation: { enabled: false, duration: 220 },
+      animation: { enabled: !reducedMotion, duration: 180 },
       highlight: { lastMove: true, check: true },
       draggable: { enabled: true, showGhost: true },
       selectable: { enabled: true },
@@ -168,6 +190,7 @@ export const Board = (props: BoardProps) => {
       turnColor: props.turn,
       check: props.check,
       lastMove: props.lastMove ? (props.lastMove as Key[]) : undefined,
+      animation: { enabled: !reducedMotion, duration: 180 },
       movable: {
         color: props.interactive && props.seat ? props.seat : undefined,
         dests: toChessgroundDests(props.dests),
@@ -189,6 +212,7 @@ export const Board = (props: BoardProps) => {
     props.interactive,
     props.dests,
     targetingActive,
+    reducedMotion,
   ]);
 
   useEffect(() => {
@@ -229,19 +253,40 @@ export const Board = (props: BoardProps) => {
   }, []);
 
   // Applica l'arte dei Discepoli ai <piece>. Chessground ricicla/sposta i nodi in un suo
-  // requestAnimationFrame (e durante drag/click ottimistici), quindi un solo passaggio sincrono
-  // dopo set() vedrebbe nodi ancora sulla casa vecchia: osserviamo il DOM e riapplichiamo.
+  // requestAnimationFrame (e durante drag/click ottimistici), quindi osserviamo il DOM ma
+  // saltiamo le mutazioni di transform sui nodi .dragging e coalesciamo con rAF.
   const artState = useRef({ fen: props.fen, identities: props.pieceIdentities, discepoli: props.theme.pieceSet === 'discepoli' });
   artState.current = { fen: props.fen, identities: props.pieceIdentities, discepoli: props.theme.pieceSet === 'discepoli' };
 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
-    const apply = () => syncPieceArt(el, artState.current);
-    apply();
-    const observer = new MutationObserver(apply);
+    let rafId: number | null = null;
+    const schedule = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        syncPieceArt(el, artState.current);
+      });
+    };
+    syncPieceArt(el, artState.current);
+    const observer = new MutationObserver((records) => {
+      // Ignora il hot-path 60fps del trascinamento: solo style/transform su piece.dragging.
+      const onlyDraggingStyle = records.every(
+        (r) =>
+          r.type === 'attributes' &&
+          r.attributeName === 'style' &&
+          r.target instanceof HTMLElement &&
+          r.target.classList.contains('dragging'),
+      );
+      if (onlyDraggingStyle) return;
+      schedule();
+    });
     observer.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
   }, []);
 
   useEffect(() => {
@@ -252,6 +297,20 @@ export const Board = (props: BoardProps) => {
     return () => cancelAnimationFrame(id);
   }, [props.fen, props.theme, props.pieceIdentities, props.orientation]);
 
+  const handleTargetKeyDown = (event: KeyboardEvent) => {
+    if (!['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
+    const layer = targetLayerRef.current;
+    if (!layer) return;
+    const buttons = Array.from(layer.querySelectorAll<HTMLButtonElement>('button.target-cell.is-target'));
+    if (buttons.length === 0) return;
+    const idx = buttons.indexOf(event.currentTarget as HTMLButtonElement);
+    if (idx === -1) return;
+    event.preventDefault();
+    const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+    const next = buttons[(idx + delta + buttons.length) % buttons.length];
+    next?.focus();
+  };
+
   const cells: JSX.Element[] = [];
   if (targeting) {
     for (let row = 0; row < 8; row++) {
@@ -261,16 +320,22 @@ export const Board = (props: BoardProps) => {
         const sq = `${FILES[file]}${RANKS[rank]}`;
         const legal = targeting.squares.includes(sq);
         const chosen = targeting.selected.includes(sq);
-        cells.push(
-          <div
-            key={sq}
-            data-sq={sq}
-            class={`target-cell ${legal ? 'is-target' : ''} ${chosen ? 'is-chosen' : ''}`}
-            onClick={() => {
-              if (legal) targeting.onPick(sq);
-            }}
-          />,
-        );
+        if (legal) {
+          cells.push(
+            <button
+              key={sq}
+              type="button"
+              data-sq={sq}
+              aria-label={`Bersaglio ${sq}${chosen ? ' (selezionato)' : ''}`}
+              aria-pressed={chosen}
+              class={`target-cell is-target ${chosen ? 'is-chosen' : ''}`}
+              onClick={() => targeting.onPick(sq)}
+              onKeyDown={handleTargetKeyDown}
+            />,
+          );
+        } else {
+          cells.push(<div key={sq} data-sq={sq} class={`target-cell ${chosen ? 'is-chosen' : ''}`} aria-hidden="true" />);
+        }
       }
     }
   }
@@ -278,10 +343,17 @@ export const Board = (props: BoardProps) => {
   return (
     <div class="board">
       <div class={`board-host theme-${props.theme.pieceSet}`} ref={host} />
+      <div class="sr-only" aria-live="polite" aria-atomic="true">
+        {targeting
+          ? `Selezione bersaglio attiva: ${targeting.squares.length} case disponibili. Usa Tab o le frecce per scegliere, Invio per confermare, Esc per annullare.`
+          : ''}
+      </div>
       {targeting ? (
         <div
+          ref={targetLayerRef}
           class="target-layer"
-          aria-hidden="true"
+          role="group"
+          aria-label="Selezione bersaglio abilità"
           onContextMenu={(event) => {
             event.preventDefault();
             targeting.onCancel();

@@ -95,10 +95,26 @@ describe('9 nuove seconde abilità (18 totali)', () => {
   it('vietato stallo collaterale anche con le nuove abilità (Cannonata)', () => {
     // Re nero in h8 ha solo il pedone in a7 come mossa; Cannonata lo eliminerebbe lasciando stallo.
     const pos = withHand('7k/p7/5QK1/p7/P7/8/8/R7 w - - 0 1', ['cannonata']);
+    expect(pos).toBeDefined();
     // Torre in a1, schermo in a4, bersaglio a5 (non blocca re) vs qui verifichiamo con re in stallo se eliminato unico pezzo mobile:
     const stall = withHand('7k/p7/6Q1/8/P7/8/8/R3K3 w - - 0 1', ['cannonata']);
     // Se eliminasse a7 il nero in h8 avrebbe h7/g8/g7 coperti da Qg6 -> stallo
     expect(stall.playAction!({ kind: 'ability', id: 'cannonata', payload: { type: 'square', square: 'a7' } })).toBeNull();
+  });
+
+  it('Degradazione non inserisce il pezzo degradato in capturedOwn (P1-3)', () => {
+    const pos = withHand('k7/8/8/8/4Rn2/8/8/4K3 w - - 0 1', ['degradazione']);
+    const played = pos.playAction!({ kind: 'ability', id: 'degradazione', payload: { type: 'square', square: 'f4' } });
+    expect(played).not.toBeNull();
+    expect(played!.position.extra?.capturedOwn.black).toEqual([]);
+  });
+
+  it('Colpo di stato revoca i diritti di arrocco quando sposta il re dalla casa iniziale (P1-3)', () => {
+    const pos = withHand('r3k2r/7p/8/8/8/8/8/R3K2R w KQkq - 0 1', ['colpo-di-stato']);
+    const played = pos.playAction!({ kind: 'ability', id: 'colpo-di-stato', payload: { type: 'square', square: 'h1' } });
+    expect(played).not.toBeNull();
+    const castlingField = played!.position.fen.split(' ')[2];
+    expect(castlingField).toBe('kq');
   });
 });
 

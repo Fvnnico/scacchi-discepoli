@@ -15,6 +15,8 @@ export interface Handlers {
 }
 
 const MAX_BACKOFF = 4_000;
+const PING_INTERVAL_MS = 20_000;
+const PONG_TIMEOUT_MS = 10_000;
 
 export class GameSocket {
   private ws: WebSocket | null = null;
@@ -23,6 +25,15 @@ export class GameSocket {
   private stopped = false;
   private retryTimer: number | null = null;
   private pingTimer: number | null = null;
+  private pongTimer: number | null = null;
+  private waitingForVisible = false;
+  private readonly onVisibilityChange = () => {
+    if (this.stopped || !this.waitingForVisible) return;
+    if (typeof document !== 'undefined' && !document.hidden) {
+      this.waitingForVisible = false;
+      this.scheduleRetry();
+    }
+  };
 
   readonly gameId: string;
   private readonly handlers: Handlers;
@@ -31,6 +42,9 @@ export class GameSocket {
     this.gameId = gameId;
     this.token = token;
     this.handlers = handlers;
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
   }
 
   setToken(token: string): void {
@@ -47,7 +61,15 @@ export class GameSocket {
       this.attempt = 0;
       this.handlers.onStatus('open');
       this.send({ t: 'hello', token: this.token ?? undefined });
-      this.pingTimer = window.setInterval(() => this.send({ t: 'ping' }), 20_000);
+      this.pingTimer = window.setInterval(() => {
+        if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
+        this.send({ t: 'ping' });
+        this.clearPongTimeout();
+        this.pongTimer = window.setTimeout(() => {
+          this.pongTimer = null;
+          if (this.ws === ws) ws.close();
+        }, PONG_TIMEOUT_MS);
+      }, PING_INTERVAL_MS);
     };
     ws.onmessage = (event) => {
       let message: Record<string, unknown>;
@@ -57,6 +79,9 @@ export class GameSocket {
         return;
       }
       switch (message.t) {
+        case 'pong':
+          this.clearPongTimeout();
+          return;
         case 'state':
           this.handlers.onState(message.game as GameView);
           return;
@@ -91,8 +116,13 @@ export class GameSocket {
   }
 
   private scheduleRetry(): void {
-    if (this.retryTimer !== null) return;
-    const delay = Math.min(MAX_BACKOFF, 400 * 2 ** this.attempt);
+    if (this.retryTimer !== null || this.stopped) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.waitingForVisible = true;
+      return;
+    }
+    const base = Math.min(MAX_BACKOFF, 400 * 2 ** this.attempt);
+    const delay = Math.round(base * (0.75 + Math.random() * 0.5));
     this.attempt += 1;
     this.retryTimer = window.setTimeout(() => {
       this.retryTimer = null;
@@ -104,7 +134,15 @@ export class GameSocket {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message));
   }
 
+  private clearPongTimeout(): void {
+    if (this.pongTimer !== null) {
+      window.clearTimeout(this.pongTimer);
+      this.pongTimer = null;
+    }
+  }
+
   private stopPing(): void {
+    this.clearPongTimeout();
     if (this.pingTimer !== null) {
       window.clearInterval(this.pingTimer);
       this.pingTimer = null;
@@ -113,8 +151,12 @@ export class GameSocket {
 
   close(): void {
     this.stopped = true;
+    this.waitingForVisible = false;
     this.stopPing();
     if (this.retryTimer !== null) window.clearTimeout(this.retryTimer);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    }
     this.ws?.close();
   }
 }

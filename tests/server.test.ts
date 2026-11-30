@@ -462,4 +462,34 @@ describe('server HTTP e WebSocket', () => {
     const health = await fetch(`${base}/health`);
     expect(health.status).toBe(200);
   });
+
+  it('termina i socket zombie con pingAll e ripulisce i voti spettatori a stanza vuota (P1-1, P1-2)', async () => {
+    const store = new Store();
+    const app = createApp({ store });
+    apps.push(app);
+    const port = await app.listen(0, '127.0.0.1');
+    const base = `http://127.0.0.1:${port}`;
+    const created = await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'classic' });
+    const { id } = created.body as unknown as { id: string };
+
+    // Spettatore vota e poi chiude: un nuovo spettatore non deve vedere voti residui
+    const spec1 = await openClient(port, id);
+    spec1.send({ t: 'hello' });
+    await spec1.waitFor(latestState, 'stato spettatore 1');
+    spec1.send({ t: 'spectator_vote', pick: 'white' });
+    await spec1.waitFor((c) => (latestState(c)?.predictions?.white === 1 ? true : undefined), 'voto registrato');
+    await spec1.close();
+
+    const spec2 = await openClient(port, id);
+    spec2.send({ t: 'hello' });
+    const s2 = await spec2.waitFor(latestState, 'stato spettatore 2');
+    expect(s2.predictions).toBeUndefined();
+
+    // Disabilita pong automatico sul client ws e chiama pingAll due volte: il socket zombie viene terminato
+    const closed = new Promise<void>((resolve) => spec2.ws.once('close', () => resolve()));
+    (spec2.ws as unknown as { pong: () => void }).pong = () => undefined;
+    app.hub.pingAll();
+    app.hub.pingAll();
+    await closed;
+  });
 });

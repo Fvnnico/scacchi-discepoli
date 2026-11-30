@@ -806,6 +806,16 @@ legend.label {
   background: rgba(0, 0, 0, 0.12);
 }
 
+button.target-cell {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  width: 100%;
+  height: 100%;
+}
+
 .target-cell.is-target {
   cursor: var(--cursor-target, pointer);
   background: radial-gradient(circle, var(--dot-core) 0% 22%, var(--dot-ring) 23% 30%, transparent 31%);
@@ -813,14 +823,32 @@ legend.label {
   animation: target-pulse 1.1s ease-in-out infinite;
 }
 
-.target-cell.is-target:hover {
+.target-cell.is-target:hover,
+.target-cell.is-target:focus-visible {
   background-color: rgba(210, 158, 60, 0.4);
+}
+
+.target-cell.is-target:focus-visible {
+  outline: 3px solid var(--cream, #ece0c8);
+  outline-offset: -3px;
 }
 
 .target-cell.is-chosen {
   background: rgba(210, 158, 60, 0.55);
   box-shadow: inset 0 0 0 4px var(--red);
   animation: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 @keyframes target-pulse {

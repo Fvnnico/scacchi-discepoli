@@ -258,4 +258,33 @@ describe('turno del bot', () => {
     const other = viewOf({ ...draft, draft: { ...draft.draft!, turn: 'white' } });
     expect(await planBotTurn(other, 'black', engine, level, always)).toBeNull();
   });
+
+  it('UciEngine rigetta la promessa su errore worker e su timeout di ricerca (P1-4)', async () => {
+    const sent: string[] = [];
+    const transport: EngineTransport = {
+      onmessage: null,
+      onerror: null,
+      postMessage: (cmd) => {
+        sent.push(cmd);
+        if (cmd === 'uci') queueMicrotask(() => transport.onmessage?.('uciok'));
+        if (cmd === 'isready') queueMicrotask(() => transport.onmessage?.('readyok'));
+        // intenzionalmente nessuna risposta bestmove al comando go
+      },
+      terminate: () => undefined,
+    };
+    const hanging = new UciEngine(transport, {}, { readyMs: 100, searchMarginMs: 40 });
+    await expect(hanging.search({ fen: classic.initial().fen, movetimeMs: 20 })).rejects.toThrow(/Timeout/);
+    expect(sent).toContain('stop');
+
+    const crashTransport: EngineTransport = {
+      onmessage: null,
+      onerror: null,
+      postMessage: (cmd) => {
+        if (cmd === 'uci') queueMicrotask(() => crashTransport.onerror?.(new Error('WASM OOM')));
+      },
+      terminate: () => undefined,
+    };
+    const crashing = new UciEngine(crashTransport, {}, { readyMs: 500 });
+    await expect(crashing.ready()).rejects.toThrow(/WASM OOM/);
+  });
 });

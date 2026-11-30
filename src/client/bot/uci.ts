@@ -2,6 +2,7 @@
 export interface EngineTransport {
   postMessage(command: string): void;
   onmessage: ((line: string) => void) | null;
+  onerror?: ((error: Error) => void) | null;
   terminate(): void;
 }
 
@@ -25,7 +26,14 @@ export interface SearchEngine {
   search(options: SearchOptions): Promise<SearchResult>;
 }
 
+export interface UciTimeouts {
+  readyMs?: number;
+  searchMarginMs?: number;
+}
+
 export const MATE_SCORE = 30_000;
+const DEFAULT_READY_TIMEOUT_MS = 10_000;
+const DEFAULT_SEARCH_MARGIN_MS = 5_000;
 
 /** Estrae la valutazione da una riga `info ... score cp|mate N ...`. */
 export const parseScore = (line: string): number | null => {
@@ -43,7 +51,10 @@ export const parseBestMove = (line: string): string | null | undefined => {
   return move === '(none)' || move === '0000' ? null : move;
 };
 
-type Waiter = (line: string) => boolean;
+interface Waiter {
+  onLine(line: string): boolean;
+  onError(error: Error): void;
+}
 
 /** Adattatore UCI: coda sequenziale di ricerche su un singolo motore. */
 export class UciEngine implements SearchEngine {
@@ -54,38 +65,79 @@ export class UciEngine implements SearchEngine {
 
   private readonly transport: EngineTransport;
   private readonly options: Record<string, string | number | boolean>;
+  private readonly readyTimeoutMs: number;
+  private readonly searchMarginMs: number;
 
-  constructor(transport: EngineTransport, options: Record<string, string | number | boolean> = {}) {
+  constructor(
+    transport: EngineTransport,
+    options: Record<string, string | number | boolean> = {},
+    timeouts: UciTimeouts = {},
+  ) {
     this.transport = transport;
     this.options = options;
+    this.readyTimeoutMs = timeouts.readyMs ?? DEFAULT_READY_TIMEOUT_MS;
+    this.searchMarginMs = timeouts.searchMarginMs ?? DEFAULT_SEARCH_MARGIN_MS;
     transport.onmessage = (line) => {
-      for (const waiter of [...this.waiters]) if (waiter(line)) this.waiters.delete(waiter);
+      for (const waiter of [...this.waiters]) if (waiter.onLine(line)) this.waiters.delete(waiter);
+    };
+    transport.onerror = (error) => {
+      this.failAll(error);
     };
   }
 
-  private wait(predicate: (line: string) => boolean): Promise<void> {
-    return new Promise((resolve) => {
-      this.waiters.add((line) => {
-        if (!predicate(line)) return false;
-        resolve();
-        return true;
-      });
+  private failAll(error: Error): void {
+    this.readyPromise = null;
+    const pending = [...this.waiters];
+    this.waiters.clear();
+    for (const waiter of pending) waiter.onError(error);
+  }
+
+  private wait(predicate: (line: string) => boolean, timeoutMs: number, label: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const cleanup = () => {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        this.waiters.delete(waiter);
+      };
+      const waiter: Waiter = {
+        onLine: (line) => {
+          if (!predicate(line)) return false;
+          cleanup();
+          resolve();
+          return true;
+        },
+        onError: (error) => {
+          cleanup();
+          reject(error);
+        },
+      };
+      this.waiters.add(waiter);
+      timer = setTimeout(() => {
+        cleanup();
+        reject(new Error(`Timeout motore UCI (${label})`));
+      }, timeoutMs);
     });
   }
 
   /** Esegue l'handshake `uci`/`isready` e applica le opzioni; idempotente. */
   ready(): Promise<void> {
     this.readyPromise ??= (async () => {
-      const uciok = this.wait((line) => line.trim() === 'uciok');
+      const uciok = this.wait((line) => line.trim() === 'uciok', this.readyTimeoutMs, 'uciok');
       this.transport.postMessage('uci');
       await uciok;
       for (const [name, value] of Object.entries(this.options)) {
         this.transport.postMessage(`setoption name ${name} value ${String(value)}`);
       }
-      const readyok = this.wait((line) => line.trim() === 'readyok');
+      const readyok = this.wait((line) => line.trim() === 'readyok', this.readyTimeoutMs, 'readyok');
       this.transport.postMessage('isready');
       await readyok;
-    })();
+    })().catch((error) => {
+      this.readyPromise = null;
+      throw error;
+    });
     return this.readyPromise;
   }
 
@@ -98,15 +150,41 @@ export class UciEngine implements SearchEngine {
       if (this.disposed) return { move: null, scoreCp: null };
       await this.ready();
       let score: number | null = null;
-      const done = new Promise<string | null>((resolve) => {
-        this.waiters.add((line) => {
-          const parsed = parseScore(line);
-          if (parsed !== null && !/\b(lowerbound|upperbound)\b/.test(line)) score = parsed;
-          const move = parseBestMove(line);
-          if (move === undefined) return false;
-          resolve(move);
-          return true;
-        });
+      const searchTimeoutMs = (options.movetimeMs ?? 2_000) + this.searchMarginMs;
+      const done = new Promise<string | null>((resolve, reject) => {
+        let timer: ReturnType<typeof setTimeout> | null = null;
+        const cleanup = () => {
+          if (timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+          }
+          this.waiters.delete(waiter);
+        };
+        const waiter: Waiter = {
+          onLine: (line) => {
+            const parsed = parseScore(line);
+            if (parsed !== null && !/\b(lowerbound|upperbound)\b/.test(line)) score = parsed;
+            const move = parseBestMove(line);
+            if (move === undefined) return false;
+            cleanup();
+            resolve(move);
+            return true;
+          },
+          onError: (error) => {
+            cleanup();
+            reject(error);
+          },
+        };
+        this.waiters.add(waiter);
+        timer = setTimeout(() => {
+          cleanup();
+          try {
+            this.stop();
+          } catch {
+            // ignora errori di postMessage su worker terminato
+          }
+          reject(new Error('Timeout motore UCI (bestmove)'));
+        }, searchTimeoutMs);
       });
       this.transport.postMessage(`position fen ${options.fen}`);
       const limits: string[] = [];
@@ -125,13 +203,14 @@ export class UciEngine implements SearchEngine {
 
   /** Interrompe la ricerca in corso (il motore risponde comunque con una `bestmove`). */
   stop(): void {
-    this.transport.postMessage('stop');
+    if (!this.disposed) this.transport.postMessage('stop');
   }
 
   dispose(): void {
     this.disposed = true;
     this.transport.onmessage = null;
-    this.waiters.clear();
+    this.transport.onerror = null;
+    this.failAll(new Error('Motore UCI chiuso'));
     this.transport.terminate();
   }
 }
@@ -141,12 +220,19 @@ export const createWorkerTransport = (url: string): EngineTransport => {
   const worker = new Worker(url);
   const transport: EngineTransport = {
     onmessage: null,
+    onerror: null,
     postMessage: (command) => worker.postMessage(command),
     terminate: () => worker.terminate(),
   };
   worker.onmessage = (event: MessageEvent) => {
     const data: unknown = event.data;
     if (typeof data === 'string') transport.onmessage?.(data);
+  };
+  worker.onerror = (event: ErrorEvent) => {
+    transport.onerror?.(new Error(event.message || 'Errore nel Web Worker Stockfish'));
+  };
+  worker.onmessageerror = () => {
+    transport.onerror?.(new Error('Errore di deserializzazione dal Web Worker Stockfish'));
   };
   return transport;
 };

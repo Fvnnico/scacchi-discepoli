@@ -5,7 +5,7 @@ import { ABILITIES } from '../shared/abilities/index.ts';
 import type { AbilityId, AbilityPayload } from '../shared/discepoli-types.ts';
 import { EMOTE_COOLDOWN_MS, isEmoteId, type EmoteId } from '../shared/emotes.ts';
 import { MAX_WS_PAYLOAD } from '../shared/protocol.ts';
-import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
+import type { ClientMessage, GameView, ServerMessage } from '../shared/protocol.ts';
 import type { Color } from '../shared/variant.ts';
 import { opposite } from '../shared/variant.ts';
 import { pickChaosModifier } from '../shared/caos.ts';
@@ -183,7 +183,10 @@ export class Hub {
     ws.on('close', () => {
       clearTimeout(helloTimeout);
       room.delete(client);
-      if (room.size === 0) this.rooms.delete(gameId);
+      if (room.size === 0) {
+        this.rooms.delete(gameId);
+        this.spectatorVotes.delete(gameId);
+      }
       if (client.color) {
         client.game.detach(client.color, this.now());
         this.broadcast(client.game);
@@ -226,6 +229,7 @@ export class Hub {
           send(client.ws, { t: 'error', code: game.openSeat() ? 'nome_non_valido' : 'posti_pieni' });
           return;
         }
+        client.hello = true;
         client.color = color;
         game.attach(color);
         this.store.markDirty();
@@ -438,9 +442,12 @@ export class Hub {
   }
 
   broadcast(game: Game): void {
+    const room = this.rooms.get(game.id);
+    if (!room || room.size === 0) return;
     const now = this.now();
-    for (const client of this.rooms.get(game.id) ?? []) {
-      const view = game.viewFor(client.color, now);
+    let spectatorView: GameView | null = null;
+    for (const client of room) {
+      const view = client.color ? game.viewFor(client.color, now) : (spectatorView ??= game.viewFor(null, now));
       const predictions = this.predictionsFor(game, client.ws);
       send(client.ws, { t: 'state', game: predictions ? { ...view, predictions } : view });
     }
@@ -450,12 +457,32 @@ export class Hub {
   tick(): void {
     const now = this.now();
     for (const game of this.store.all()) {
+      if (game.status() === 'ended') continue;
       const changed = game.settle(now) || game.settleDraft(now) || game.settleAbandoned(now);
       if (changed) {
         this.store.markDirty();
         this.broadcast(game);
       }
     }
+  }
+
+  /** Verifica le connessioni vive e termina i socket zombie che non hanno risposto all'ultimo ping. */
+  pingAll(): void {
+    for (const room of this.rooms.values()) {
+      for (const client of room) {
+        if (!client.alive) {
+          client.ws.terminate();
+          continue;
+        }
+        client.alive = false;
+        client.ws.ping();
+      }
+    }
+  }
+
+  /** Rimuove i dati in memoria (voti spettatori) delle partite scadute ed eliminate dallo store. */
+  prune(removedGameIds: readonly string[]): void {
+    for (const id of removedGameIds) this.spectatorVotes.delete(id);
   }
 
   closeAll(code = 1001, reason = 'server_chiuso'): void {

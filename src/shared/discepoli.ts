@@ -3,6 +3,7 @@ import { castlingSide, Chess } from 'chessops/chess';
 import { chessgroundDests } from 'chessops/compat';
 import { makeFen, parseFen } from 'chessops/fen';
 import { makeSanAndPlay } from 'chessops/san';
+import type { SquareSet } from 'chessops/squareSet';
 import { isNormal, ROLES } from 'chessops/types';
 import { kingCastlesTo, makeUci, parseSquare, parseUci, squareFile, squareRank } from 'chessops/util';
 import { ABILITIES } from './abilities/index.ts';
@@ -11,6 +12,36 @@ import type { Action, AbilityId, AbilityPayload, DiscepoliExtraState, PlayerAbil
 import { initialExtraState, MAX_DRAWS_PER_PLAYER } from './discepoli-types.ts';
 import type { Color, Outcome, Played, Position, Variant } from './variant.ts';
 import { opposite } from './variant.ts';
+
+/** Abilità che trasformano o avanzano pezzi senza catturarli: non vanno registrate in capturedOwn. */
+const TRANSFORM_ABILITIES = new Set<AbilityId>(['degradazione', 'rivolta', 'rivolta-eco']);
+
+const syncCastlingRights = (before: Board, after: Board, rights: SquareSet): SquareSet => {
+  let next = rights;
+  const wKingSq = parseSquare('e1')!;
+  const bKingSq = parseSquare('e8')!;
+  const wRooks = [parseSquare('a1')!, parseSquare('h1')!] as const;
+  const bRooks = [parseSquare('a8')!, parseSquare('h8')!] as const;
+  if (!after.king.intersect(after.white).has(wKingSq)) {
+    next = next.without(wRooks[0]).without(wRooks[1]);
+  } else {
+    for (const sq of wRooks) {
+      if (before.rook.intersect(before.white).has(sq) && !after.rook.intersect(after.white).has(sq)) {
+        next = next.without(sq);
+      }
+    }
+  }
+  if (!after.king.intersect(after.black).has(bKingSq)) {
+    next = next.without(bRooks[0]).without(bRooks[1]);
+  } else {
+    for (const sq of bRooks) {
+      if (before.rook.intersect(before.black).has(sq) && !after.rook.intersect(after.black).has(sq)) {
+        next = next.without(sq);
+      }
+    }
+  }
+  return next;
+};
 
 const cloneAbilityState = (state: PlayerAbilityState): PlayerAbilityState => ({
   chosen: [...state.chosen],
@@ -208,7 +239,10 @@ class DiscepoliPosition implements Position {
     const extraDraft = cloneExtra(this.extraState);
     if (handIndex !== -1) extraDraft.abilities[color].hand.splice(handIndex, 1);
     const label = module.apply({ board: setup.board, extra: extraDraft, color }, payload);
-    recordCapturedOwn(this.pos.board, setup.board, extraDraft);
+    if (!TRANSFORM_ABILITIES.has(id)) {
+      recordCapturedOwn(this.pos.board, setup.board, extraDraft);
+    }
+    setup.castlingRights = syncCastlingRights(this.pos.board, setup.board, setup.castlingRights);
 
     setup.epSquare = undefined;
     setup.halfmoves = 0;

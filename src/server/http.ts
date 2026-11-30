@@ -355,15 +355,16 @@ export const createApp = ({ store, now = Date.now, trustProxy: trustProxyOpt, ma
     });
   });
 
-  const pinger = setInterval(() => {
-    for (const client of wss.clients) client.ping();
-  }, 25_000);
+  const pinger = setInterval(() => hub.pingAll(), 25_000);
   pinger.unref?.();
 
   const ticker = setInterval(() => hub.tick(), 500);
   ticker.unref?.();
 
-  const sweeper = setInterval(() => store.sweep(now()), 60 * 60 * 1000);
+  const sweeper = setInterval(() => {
+    const removed = store.sweep(now());
+    if (removed.length > 0) hub.prune(removed);
+  }, 60 * 60 * 1000);
   sweeper.unref?.();
 
   return {

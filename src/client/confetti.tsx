@@ -1,11 +1,10 @@
-const COLORS = ['--brass', '--red', '--ok', '--cream'];
+import { getReducedMotion } from './storage.ts';
 
-const reducedMotion = (): boolean =>
-  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const COLORS = ['--brass', '--red', '--ok', '--cream'];
 
 /** Coriandoli a fine partita; con riduzione del movimento mostra solo un flash statico. */
 export const Confetti = () => {
-  if (reducedMotion()) {
+  if (getReducedMotion()) {
     return <div class="victory-flash" aria-hidden="true" />;
   }
   const pieces = Array.from({ length: 24 }, (_, i) => i);

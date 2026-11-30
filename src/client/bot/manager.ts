@@ -133,6 +133,7 @@ class BotRunner {
   private detach(): void {
     this.generation += 1;
     this.setThinking(false);
+    this.engine?.stop();
     if (this.handoffTimer !== null) window.clearTimeout(this.handoffTimer);
     this.handoffTimer = null;
     this.socket?.close();
