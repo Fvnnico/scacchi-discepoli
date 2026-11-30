@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import type { Color } from '../shared/variant.ts';
 import type { Theme } from '../shared/themes.ts';
 import type { Pair } from './pieceIdentity.ts';
-import { pieceArtUrl } from './pieceIdentity.ts';
+import { pieceArtUrl, pieceBoard } from './pieceIdentity.ts';
 
 export interface Premove {
   from: string;
@@ -50,6 +50,59 @@ export interface BoardTargeting {
 
 const FILES = 'abcdefgh';
 const RANKS = '12345678';
+
+type PieceEl = HTMLElement & { cgKey?: string; cgArtPair?: Pair };
+const TRACKED = ['rook', 'bishop', 'knight'] as const;
+const FEN_CHAR: Record<string, string> = { rook: 'r', bishop: 'b', knight: 'n' };
+
+const setBg = (el: HTMLElement, value: string) => {
+  if (el.style.backgroundImage !== value) el.style.backgroundImage = value;
+};
+
+/**
+ * Imposta (o ripulisce) l'immagine inline di Torri/Alfieri/Cavalli. Se il pezzo di chessground sulla
+ * sua casa coincide col FEN autorevole usa le identità calcolate; altrimenti (mossa ottimistica,
+ * drag in corso) conserva la coppia già assegnata al nodo, così il pezzo non cambia personaggio.
+ */
+export const syncPieceArt = (
+  host: HTMLElement,
+  state: { fen: string; identities: Map<string, Pair> | undefined; discepoli: boolean },
+) => {
+  const pieces = host.querySelectorAll<PieceEl>('piece');
+  if (!state.discepoli) {
+    for (const el of pieces) {
+      if (el.style.backgroundImage) el.style.backgroundImage = '';
+      el.cgArtPair = undefined;
+    }
+    return;
+  }
+  const identities = state.identities ?? new Map<string, Pair>();
+  const board = pieceBoard(state.fen);
+  const dragging = host.querySelector<PieceEl>('piece.dragging');
+  for (const el of pieces) {
+    const role = TRACKED.find((r) => el.classList.contains(r));
+    if (!role) {
+      // es. il fantasma riusato per un pedone dopo un drag di un cavallo
+      if (el.style.backgroundImage) el.style.backgroundImage = '';
+      el.cgArtPair = undefined;
+      continue;
+    }
+    const color: Color = el.classList.contains('white') ? 'white' : 'black';
+    const isGhost = el.classList.contains('ghost');
+    const square = isGhost ? dragging?.cgKey : el.cgKey;
+    if (!square) {
+      if (el.cgArtPair) setBg(el, `url(${pieceArtUrl(color, role, new Map([['x', el.cgArtPair]]), 'x')})`);
+      continue;
+    }
+    const ch = color === 'white' ? FEN_CHAR[role]!.toUpperCase() : FEN_CHAR[role]!;
+    const authoritative = board.get(square) === ch;
+    let pair: Pair | undefined;
+    if (authoritative) pair = identities.get(square) ?? 'standard';
+    else pair = el.cgArtPair ?? identities.get(square) ?? 'standard';
+    if (!isGhost) el.cgArtPair = pair;
+    setBg(el, `url(${pieceArtUrl(color, role, new Map([[square, pair]]), square)})`);
+  }
+};
 
 const toChessgroundDests = (dests: Map<string, string[]>): Dests => new Map([...dests] as [Key, Key[]][]);
 
@@ -175,19 +228,28 @@ export const Board = (props: BoardProps) => {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Applica l'arte dei Discepoli ai <piece>. Chessground ricicla/sposta i nodi in un suo
+  // requestAnimationFrame (e durante drag/click ottimistici), quindi un solo passaggio sincrono
+  // dopo set() vedrebbe nodi ancora sulla casa vecchia: osserviamo il DOM e riapplichiamo.
+  const artState = useRef({ fen: props.fen, identities: props.pieceIdentities, discepoli: props.theme.pieceSet === 'discepoli' });
+  artState.current = { fen: props.fen, identities: props.pieceIdentities, discepoli: props.theme.pieceSet === 'discepoli' };
+
   useEffect(() => {
-    if (!host.current || props.theme.pieceSet !== 'discepoli') return;
-    const identities = props.pieceIdentities ?? new Map<string, Pair>();
-    const pieces = host.current.querySelectorAll('piece.rook, piece.bishop, piece.knight');
-    for (const el of pieces) {
-      const square = (el as unknown as { cgKey?: string }).cgKey;
-      if (!square) continue;
-      const color: Color = el.classList.contains('white') ? 'white' : 'black';
-      const role = el.classList.contains('rook') ? 'rook' : el.classList.contains('bishop') ? 'bishop' : 'knight';
-      (el as HTMLElement).style.backgroundImage = `url(${pieceArtUrl(color, role, identities, square)})`;
-    }
-    // il DOM dei pezzi è ricreato da chessground dentro set(): questo effetto deve girare dopo
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const el = host.current;
+    if (!el) return;
+    const apply = () => syncPieceArt(el, artState.current);
+    apply();
+    const observer = new MutationObserver(apply);
+    observer.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (host.current) syncPieceArt(host.current, artState.current);
+    const id = requestAnimationFrame(() => {
+      if (host.current) syncPieceArt(host.current, artState.current);
+    });
+    return () => cancelAnimationFrame(id);
   }, [props.fen, props.theme, props.pieceIdentities, props.orientation]);
 
   const cells: JSX.Element[] = [];
