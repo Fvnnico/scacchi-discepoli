@@ -7,6 +7,7 @@ import { VARIANTS } from '../shared/variants.ts';
 import { navigate } from './app.tsx';
 import { BotForm } from './botForm.tsx';
 import { bot } from './bot/manager.ts';
+import { CodexButton } from './codex.tsx';
 import { characterArtUrl } from './pieceIdentity.ts';
 import { saveName, saveToken, getName } from './storage.ts';
 import { ERRORI, NOME_ABILITA, NOME_RUOLO, nomeColore } from './texts.ts';
@@ -263,6 +264,7 @@ export const Home = () => {
         </span>
         <div class="topbar-actions">
           <ThemePicker />
+          <CodexButton />
           <button class="ghost" onClick={() => navigate('/lobby')}>
             Stanze aperte
           </button>
@@ -303,6 +305,7 @@ export const Home = () => {
               class="btn btn-dark"
               onClick={() => document.getElementById('bot')?.scrollIntoView({ behavior: 'smooth' })}
             >
+              <img src="/icons/bot.svg" alt="" width="20" height="20" style="vertical-align:middle;margin-right:6px" />
               Gioca contro il Bot
             </button>
             <button class="btn btn-dark" onClick={() => navigate('/lobby')}>

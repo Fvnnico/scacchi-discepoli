@@ -12,7 +12,8 @@ import type { Color, Played, Position } from '../shared/variant.ts';
 import { opposite, replay } from '../shared/variant.ts';
 import { getVariant, VARIANTS } from '../shared/variants.ts';
 import { gameUrl, navigate } from './app.tsx';
-import { Board } from './board.tsx';
+import { CodexButton } from './codex.tsx';
+import { Board, type BoardTargeting } from './board.tsx';
 import { bot } from './bot/manager.ts';
 import { GameSocket, type ConnectionStatus } from './net.ts';
 import { characterArtUrl, computeIdentities, pieceArtUrl, squaresChanged } from './pieceIdentity.ts';
@@ -531,6 +532,79 @@ export const GamePage = ({ id }: { id: string }) => {
     setAbilityId(id);
   };
 
+  // Selezione dei bersagli direttamente sulla scacchiera (i bottoni nel pannello restano come alternativa).
+  const targeting: BoardTargeting | null = (() => {
+    if (!io || !inCorso || !miaMossa || !abilityId || !position.abilityTargets) return null;
+    const kind = ABILITY_PAYLOAD_KIND[abilityId];
+    const base = { arrows: [] as [string, string][], onCancel: resetAbilita };
+    const targets = position.abilityTargets(abilityId);
+    if (kind === 'file') {
+      const squares = targets.flatMap((file) => [1, 2, 3, 4, 5, 6, 7, 8].map((r) => `${file}${r}`));
+      return { ...base, squares, selected: [], onPick: (sq) => inviaAbilita(abilityId, { type: 'file', file: sq[0]! }) };
+    }
+    if (kind === 'square') {
+      return { ...base, squares: targets, selected: [], onPick: (sq) => inviaAbilita(abilityId, { type: 'square', square: sq }) };
+    }
+    if (kind === 'squares') {
+      return {
+        ...base,
+        squares: targets,
+        selected: abilitySquares,
+        onPick: (sq) =>
+          setAbilitySquares((prev) => (prev.includes(sq) ? prev.filter((s) => s !== sq) : prev.length >= 3 ? prev : [...prev, sq])),
+      };
+    }
+    if (kind === 'squarePair') {
+      return {
+        ...base,
+        squares: targets.filter((sq) => sq !== abilityFirst),
+        selected: abilityFirst ? [abilityFirst] : [],
+        onPick: (sq) => {
+          if (!abilityFirst) setAbilityFirst(sq);
+          else inviaAbilita(abilityId, { type: 'squarePair', a: abilityFirst, b: sq });
+        },
+      };
+    }
+    if (kind === 'roleAndSquare') {
+      if (abilityRole === null) return null;
+      return {
+        ...base,
+        squares: targets,
+        selected: [],
+        onPick: (sq) => inviaAbilita(abilityId, { type: 'roleAndSquare', role: abilityRole as Role, square: sq }),
+      };
+    }
+    if (kind === 'banEvasion') {
+      const triples = banEvasionPaths(position.fen, io).filter(
+        (t) => position.playAction?.({ kind: 'ability', id: 'ban-evasion', payload: { type: 'squares', squares: t } }) !== null,
+      );
+      const origins = [...new Set(triples.map(([o]) => o))];
+      const origin = banOrigin && origins.includes(banOrigin) ? banOrigin : origins.length === 1 ? origins[0]! : null;
+      if (!origin) {
+        return { ...base, squares: origins, selected: [], onPick: (sq) => setBanOrigin(sq) };
+      }
+      const mids = [...new Set(triples.filter(([o]) => o === origin).map(([, m]) => m))];
+      if (!banMid) {
+        return {
+          ...base,
+          arrows: mids.map((m) => [origin, m] as [string, string]),
+          squares: mids,
+          selected: [origin],
+          onPick: (sq) => setBanMid(sq),
+        };
+      }
+      const finals = [...new Set(triples.filter(([o, m]) => o === origin && m === banMid).map(([, , f]) => f))];
+      return {
+        ...base,
+        arrows: [[origin, banMid] as [string, string], ...finals.map((f) => [banMid, f] as [string, string])],
+        squares: finals,
+        selected: [origin, banMid],
+        onPick: (sq) => inviaAbilita('ban-evasion', { type: 'squares', squares: [origin, banMid, sq] }),
+      };
+    }
+    return null;
+  })();
+
   const orologio = (color: Color): number | null => {
     const base = view.clocks[color];
     if (base === null) return null;
@@ -607,6 +681,7 @@ export const GamePage = ({ id }: { id: string }) => {
         <span class="wordmark small">Scacchi dei Discepoli</span>
         <div class="topbar-actions">
           <ThemePicker />
+          {view.variant === 'discepoli' ? <CodexButton /> : null}
           <button class="ghost" type="button" onClick={() => setFlipped((value) => !value)} aria-label="Gira la scacchiera">
             ⇅
           </button>
@@ -644,6 +719,7 @@ export const GamePage = ({ id }: { id: string }) => {
               theme={theme}
               pieceIdentities={pieceIdentities}
               highlightSquares={highlightSquares}
+              targeting={targeting}
               onMove={scegli}
             />
             {promotion ? (
