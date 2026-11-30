@@ -1,6 +1,7 @@
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import type { Role } from 'chessops/types';
+import { ABILITY_PAYLOAD_KIND } from '../../shared/abilities/index.ts';
 import { bestCardOption } from '../../shared/bot/euristica-carte.ts';
 import { banEvasionPaths } from '../../shared/abilities/ban-evasion.ts';
 import type { AbilityId, AbilityPayload } from '../../shared/discepoli-types.ts';
@@ -12,37 +13,7 @@ export type BotChoice =
   | { kind: 'move'; uci: string }
   | { kind: 'ability'; id: AbilityId; payload: AbilityPayload };
 
-type PayloadKind = 'none' | 'file' | 'square' | 'squares' | 'squarePair' | 'roleAndSquare' | 'banEvasion';
-
-/** Forma del bersaglio di ciascuna abilità (tipizzato su AbilityId: una nuova abilità obbliga ad aggiornarlo). */
-const PAYLOAD_KIND: Record<AbilityId, PayloadKind> = {
-  rivolta: 'squares',
-  'comunicato-in-maiuscolo': 'none',
-  'fuori-dai-piedi': 'none',
-  'purga-purga': 'file',
-  'al-patibolo': 'square',
-  'governo-fantoccio': 'squarePair',
-  ronin: 'roleAndSquare',
-  'manda-la-mappa': 'square',
-  'ban-evasion': 'banEvasion',
-  'colpo-di-stato': 'square',
-  'raggio-di-pippo': 'none',
-  cannonata: 'square',
-  degradazione: 'square',
-  'cambio-di-colore': 'squarePair',
-  'elezioni-anticipate': 'square',
-  'alt-account': 'squarePair',
-  'ricomincia-da-capo': 'squarePair',
-  linciaggio: 'squarePair',
-  'fuori-dai-piedi-eco': 'none',
-  'manda-la-mappa-eco': 'squarePair',
-  'al-patibolo-eco': 'square',
-  'comunicato-in-maiuscolo-eco': 'none',
-  'governo-fantoccio-eco': 'squarePair',
-  'ban-evasion-eco': 'banEvasion',
-  'ronin-eco': 'square',
-  'rivolta-eco': 'square',
-};
+const PAYLOAD_KIND = ABILITY_PAYLOAD_KIND;
 
 /** Preferenza (alta = meglio) per la bozza: il bot prende prima le abilità che giudica più forti. */
 const DRAFT_WEIGHT: Record<AbilityId, number> = {

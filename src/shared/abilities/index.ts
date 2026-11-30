@@ -1,4 +1,4 @@
-import type { AbilityModule } from '../ability.ts';
+import type { AbilityModule, AbilityPayloadKind } from '../ability.ts';
 import type { AbilityId } from '../discepoli-types.ts';
 import { alPatibolo } from './al-patibolo.ts';
 import { altAccount } from './alt-account.ts';
@@ -44,4 +44,37 @@ export const ABILITIES: Record<AbilityId, AbilityModule> = {
   'ricomincia-da-capo': ricominciaDaCapo,
   linciaggio,
   ...ECO_ABILITIES,
+};
+
+/**
+ * Forma del bersaglio richiesto da ciascuna abilità: fonte unica di verità
+ * condivisa tra UI di partita, enigmi e bot (tipizzata su AbilityId).
+ */
+export const ABILITY_PAYLOAD_KIND: Record<AbilityId, AbilityPayloadKind> = {
+  rivolta: 'squares',
+  'comunicato-in-maiuscolo': 'none',
+  'fuori-dai-piedi': 'none',
+  'purga-purga': 'file',
+  'al-patibolo': 'square',
+  'governo-fantoccio': 'squarePair',
+  ronin: 'roleAndSquare',
+  'manda-la-mappa': 'square',
+  'ban-evasion': 'banEvasion',
+  'colpo-di-stato': 'square',
+  'raggio-di-pippo': 'none',
+  cannonata: 'square',
+  degradazione: 'square',
+  'cambio-di-colore': 'squarePair',
+  'elezioni-anticipate': 'square',
+  'alt-account': 'squarePair',
+  'ricomincia-da-capo': 'squarePair',
+  linciaggio: 'squarePair',
+  'fuori-dai-piedi-eco': 'none',
+  'manda-la-mappa-eco': 'squarePair',
+  'al-patibolo-eco': 'square',
+  'comunicato-in-maiuscolo-eco': 'none',
+  'governo-fantoccio-eco': 'squarePair',
+  'ban-evasion-eco': 'banEvasion',
+  'ronin-eco': 'square',
+  'rivolta-eco': 'square',
 };

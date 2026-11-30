@@ -12,7 +12,7 @@ export interface VariantInfo {
 /** Elenco mostrato nella home. Una variante nuova si aggiunge qui e in implementations. */
 export const VARIANTS: readonly VariantInfo[] = [
   { id: 'classic', name: 'Classica', available: true },
-  { id: 'discepoli', name: 'Discepoli', available: true, note: 'fase A+B: 7 abilità, pezzi provvisori' },
+  { id: 'discepoli', name: 'Discepoli', available: true, note: '9 personaggi, 18 abilità, bozza 1-2-2-1 e Caos' },
 ];
 
 const implementations: Record<string, Variant> = { classic, discepoli };

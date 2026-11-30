@@ -2,7 +2,7 @@ import { chaosInfo } from '../shared/caos.ts';
 import type { Role } from 'chessops/types';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { banEvasionPaths } from '../shared/abilities/ban-evasion.ts';
-import { ABILITIES } from '../shared/abilities/index.ts';
+import { ABILITIES, ABILITY_PAYLOAD_KIND } from '../shared/abilities/index.ts';
 import { CHARACTERS } from '../shared/characters/index.ts';
 import { decodeAction, isEcoAbility, MAX_DRAWS_PER_PLAYER, type AbilityId, type AbilityPayload, type BaseAbilityId } from '../shared/discepoli-types.ts';
 import { EMOTE_COOLDOWN_MS, type EmoteId } from '../shared/emotes.ts';
@@ -31,7 +31,13 @@ import { characterArtUrl, computeIdentities, pieceArtUrl, squaresChanged } from 
 import { recordGameOutcome } from './profile.ts';
 import { RecapPanel } from './recap.tsx';
 import { downloadShareCard } from './shareCard.ts';
-import { EMOTE_POP, SoundPlayer } from './sound.ts';
+import {
+  DRAFT_COUNTDOWN_TICK,
+  EMOTE_POP,
+  LOW_TIME_TICK,
+  OPPONENT_JOINED_CHIME,
+  sharedSoundPlayer,
+} from './sound.ts';
 import {
   getBotConfig,
   getEmotesMuted,
@@ -45,39 +51,6 @@ import {
 import { SpectatorVoteBar } from './spectatorVote.tsx';
 import { ERRORI, formatClock, NOME_ABILITA, NOME_RUOLO, nomeColore, risultato, tempoLabel } from './texts.ts';
 import { ThemePicker } from './themePicker.tsx';
-
-/** Forma del bersaglio richiesto da ciascuna abilità, solo per decidere quale selettore mostrare nel pannello. */
-const ABILITY_PAYLOAD_KIND: Record<
-  AbilityId,
-  'none' | 'file' | 'square' | 'squares' | 'banEvasion' | 'squarePair' | 'roleAndSquare'
-> = {
-  rivolta: 'squares',
-  'comunicato-in-maiuscolo': 'none',
-  'fuori-dai-piedi': 'none',
-  'purga-purga': 'file',
-  'al-patibolo': 'square',
-  'governo-fantoccio': 'squarePair',
-  ronin: 'roleAndSquare',
-  'manda-la-mappa': 'square',
-  'ban-evasion': 'banEvasion',
-  'colpo-di-stato': 'square',
-  'raggio-di-pippo': 'none',
-  cannonata: 'square',
-  degradazione: 'square',
-  'cambio-di-colore': 'squarePair',
-  'elezioni-anticipate': 'square',
-  'alt-account': 'squarePair',
-  'ricomincia-da-capo': 'squarePair',
-  linciaggio: 'squarePair',
-  'fuori-dai-piedi-eco': 'none',
-  'manda-la-mappa-eco': 'squarePair',
-  'al-patibolo-eco': 'square',
-  'comunicato-in-maiuscolo-eco': 'none',
-  'governo-fantoccio-eco': 'squarePair',
-  'ban-evasion-eco': 'banEvasion',
-  'ronin-eco': 'square',
-  'rivolta-eco': 'square',
-};
 
 const ALL_ABILITY_IDS = (Object.keys(ABILITIES) as AbilityId[]).filter((id): id is BaseAbilityId => !isEcoAbility(id));
 const DRAFT_PICK_MS = 30_000;
@@ -381,14 +354,59 @@ export const GamePage = ({ id }: { id: string }) => {
   const [botPensa, setBotPensa] = useState(bot.isThinking());
   const [confermaAbbandono, setConfermaAbbandono] = useState(false);
   const socket = useRef<GameSocket | null>(null);
-  const sound = useRef(new SoundPlayer());
+  const sound = useRef(sharedSoundPlayer());
   const seenMoves = useRef<number | null>(null);
   const seenDraws = useRef<number | null>(null);
+  const prevStatusRef = useRef<GameView['status'] | null>(null);
+  const lastLowTimeSec = useRef<number | null>(null);
+  const lastDraftSec = useRef<number | null>(null);
   const listeMosse = useRef<HTMLOListElement>(null);
   const emotesMutedRef = useRef(emotesMuted);
   useEffect(() => {
     emotesMutedRef.current = emotesMuted;
   }, [emotesMuted]);
+
+  // Chime quando l'avversario si unisce (passaggio da waiting a draft/playing)
+  useEffect(() => {
+    if (!view) return;
+    if (prevStatusRef.current === 'waiting' && (view.status === 'draft' || view.status === 'playing')) {
+      sound.current.play(OPPONENT_JOINED_CHIME);
+    }
+    prevStatusRef.current = view.status;
+  }, [view?.status]);
+
+  // Tick di urgenza negli ultimi 10s sull'orologio proprio e ultimi 5s del proprio turno in bozza
+  useEffect(() => {
+    if (!view || !view.you) return;
+    if (view.status === 'playing' && view.running === view.you) {
+      const base = view.clocks[view.you];
+      if (base !== null) {
+        const leftMs = Math.max(0, base - Math.max(0, tick - receivedAt));
+        const sec = Math.ceil(leftMs / 1000);
+        if (sec > 0 && sec <= 10 && sec !== lastLowTimeSec.current) {
+          lastLowTimeSec.current = sec;
+          sound.current.play(LOW_TIME_TICK);
+        } else if (sec > 10) {
+          lastLowTimeSec.current = null;
+        }
+      }
+    } else {
+      lastLowTimeSec.current = null;
+    }
+
+    if (view.status === 'draft' && view.draft?.turn === view.you && view.draft.msLeft != null) {
+      const leftMs = Math.max(0, view.draft.msLeft - Math.max(0, tick - receivedAt));
+      const sec = Math.ceil(leftMs / 1000);
+      if (sec > 0 && sec <= 5 && sec !== lastDraftSec.current) {
+        lastDraftSec.current = sec;
+        sound.current.play(DRAFT_COUNTDOWN_TICK);
+      } else if (sec > 5) {
+        lastDraftSec.current = null;
+      }
+    } else {
+      lastDraftSec.current = null;
+    }
+  }, [tick, receivedAt, view]);
 
   // la conferma inline di abbandono si richiude da sola se non la tocchi per qualche secondo
   useEffect(() => {
@@ -866,6 +884,9 @@ export const GamePage = ({ id }: { id: string }) => {
       tcId: view.tc.id,
       initialMs: view.tc.initialMs,
       incrementMs: view.tc.incrementMs,
+      variant: view.variant,
+      chaos: view.chaos ?? null,
+      labels: view.labels,
     });
 
   const condividi = async () => {

@@ -7,10 +7,13 @@ Sito Node 24 con un server WebSocket autoritativo (le mosse le valida sempre il 
 per le regole. Sono disponibili due modalità:
 
 - **Classica**: scacchi normali.
-- **Discepoli**: come la Classica, ma ogni giocatore ha 3 abilità assegnate automaticamente alla creazione della
-  partita (le prime 3 del registro, uguali per entrambi i colori) e può usarle una volta a testa, al posto di una
-  mossa. Il motore implementa le fasi A e B della spec (7 abilità, una per personaggio, pronte nel registro); la
-  scelta libera di quali 3 usare e le fasi successive non sono ancora implementate.
+- **Discepoli**: 9 personaggi (Impero vs CGI) e **18 abilità** giocabili come carte al posto di una mossa.
+  - **Bozza 1-2-2-1** (30s per scelta): in modalità **Classica** si sceglie tra tutte le 18 abilità; nella variante **Il Pozzo** ogni turno propone 3 carte casuali e le 2 scartate restano visibili.
+  - **Pescata su scacco**: ogni scacco fa pescare una carta casuale (fino a 5 a testa), con mano nascosta all'avversario, **angoli ZEN** (`a1`/`h8`) protetti e divieto di stallo collaterale.
+  - **Modalità Caos** (opzionale): un modificatore globale casuale per partita tra 7 disponibili.
+- **Modalità singolo e apprendimento**:
+  - **Enigma del Giorno** (`/enigma`) e **Tempesta di Abilità** (`/tempesta`, 3 minuti) basati sul motore regole reale.
+  - **Tutorial interattivo** (`/tutorial`, 10 lezioni guidate), **Grimorio abilità** (`/abilita`), **Codex** (`/codex`) e **Profilo locale** (`/profilo`) con 29 traguardi sbloccabili.
 
 ## Sviluppo in locale
 

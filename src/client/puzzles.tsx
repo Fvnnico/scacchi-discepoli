@@ -17,33 +17,14 @@ import { navigate } from './app.tsx';
 import { Board, type BoardTargeting } from './board.tsx';
 import { CodexButton } from './codex.tsx';
 import { evaluatePuzzleAchievements, unlockAchievements } from './achievements.ts';
+import { ABILITY_PAYLOAD_KIND } from '../shared/abilities/index.ts';
 import { getProfile, recordPuzzleSolved, recordStormScore } from './profile.ts';
-import { SoundPlayer } from './sound.ts';
+import { sharedSoundPlayer, type SoundPlayer } from './sound.ts';
 import { NOME_ABILITA } from './texts.ts';
 import { ThemePicker } from './themePicker.tsx';
 import { computeIdentities } from './pieceIdentity.ts';
 
-type TargetKind = 'none' | 'file' | 'square' | 'squares' | 'banEvasion' | 'squarePair';
-
-const KIND_OF: Partial<Record<AbilityId, TargetKind>> = {
-  rivolta: 'squares',
-  'comunicato-in-maiuscolo': 'none',
-  'fuori-dai-piedi': 'none',
-  'raggio-di-pippo': 'none',
-  'purga-purga': 'file',
-  'al-patibolo': 'square',
-  'manda-la-mappa': 'square',
-  'colpo-di-stato': 'square',
-  cannonata: 'square',
-  degradazione: 'square',
-  'elezioni-anticipate': 'square',
-  'governo-fantoccio': 'squarePair',
-  'cambio-di-colore': 'squarePair',
-  'alt-account': 'squarePair',
-  'ricomincia-da-capo': 'squarePair',
-  linciaggio: 'squarePair',
-  'ban-evasion': 'banEvasion',
-};
+const KIND_OF = ABILITY_PAYLOAD_KIND;
 
 const STORM_DURATION_S = 180;
 const STORM_PENALTY_S = 10;
@@ -82,7 +63,7 @@ export const PuzzlesPage = ({ initialMode = 'daily' }: Props) => {
 
   const theme = useMemo(() => getTheme('discepoli'), []);
   const soundRef = useRef<SoundPlayer | null>(null);
-  if (!soundRef.current) soundRef.current = new SoundPlayer();
+  if (!soundRef.current) soundRef.current = sharedSoundPlayer();
 
   const resetTargeting = () => {
     setActiveAbility(null);

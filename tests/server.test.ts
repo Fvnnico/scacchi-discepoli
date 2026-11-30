@@ -492,4 +492,25 @@ describe('server HTTP e WebSocket', () => {
     app.hub.pingAll();
     await closed;
   });
+
+  it('serve gli asset statici con ETag, Cache-Control e risposta 304 Not Modified (P2-1)', async () => {
+    const prevStatic = process.env.STATIC_DIR;
+    process.env.STATIC_DIR = `${process.cwd()}/src/client/public`;
+    try {
+      const { base } = await startApp();
+      const first = await fetch(`${base}/badges/prima-vittoria.svg`);
+      expect(first.status).toBe(200);
+      const etag = first.headers.get('etag');
+      expect(etag).toBeTruthy();
+      expect(first.headers.get('cache-control')).toContain('max-age=86400');
+
+      const second = await fetch(`${base}/badges/prima-vittoria.svg`, {
+        headers: { 'if-none-match': etag! },
+      });
+      expect(second.status).toBe(304);
+    } finally {
+      if (prevStatic === undefined) delete process.env.STATIC_DIR;
+      else process.env.STATIC_DIR = prevStatic;
+    }
+  });
 });

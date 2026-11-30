@@ -23,7 +23,16 @@ export type AchievementId =
   | 'bot-maestro'
   | 'enigma-risolto'
   | 'tempesta-10'
-  | 'collezionista-carte';
+  | 'collezionista-carte'
+  | 'colpo-di-stato'
+  | 'raggio-di-pippo'
+  | 'cannonata'
+  | 'degradazione'
+  | 'cambio-di-colore'
+  | 'elezioni-anticipate'
+  | 'alt-account'
+  | 'ricomincia-da-capo'
+  | 'linciaggio';
 
 export interface AchievementDef {
   id: AchievementId;
@@ -53,6 +62,15 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   { id: 'enigma-risolto', title: 'Mente tattica', description: 'Risolvi il tuo primo Enigma del Giorno.', badgeUrl: '/badges/enigma-risolto.svg' },
   { id: 'tempesta-10', title: 'Fulmine ×10', description: 'Segna almeno 10 punti in Tempesta di Abilità.', badgeUrl: '/badges/tempesta-10.svg' },
   { id: 'collezionista-carte', title: 'Collezionista', description: 'Usa almeno 9 abilità diverse tra le tue partite.', badgeUrl: '/badges/collezionista-carte.svg' },
+  { id: 'colpo-di-stato', title: 'Colpo di stato', description: 'Scambia il tuo Re con un pezzo proprio tramite Colpo di stato.', badgeUrl: '/badges/colpo-di-stato.svg' },
+  { id: 'raggio-di-pippo', title: 'Tempesta radiale', description: 'Spazza via pedoni avversari con Raggio di Pippo.', badgeUrl: '/badges/raggio-di-pippo.svg' },
+  { id: 'cannonata', title: 'Artigliere', description: 'Colpisci un pezzo avversario oltre uno schermo con Cannonata.', badgeUrl: '/badges/cannonata.svg' },
+  { id: 'degradazione', title: 'Degradato!', description: 'Trasforma un pezzo minore nemico in pedone con Degradazione.', badgeUrl: '/badges/degradazione.svg' },
+  { id: 'cambio-di-colore', title: 'Camaleonte', description: 'Cambia il colore di casa del tuo Alfiere con Cambio di colore.', badgeUrl: '/badges/cambio-di-colore.svg' },
+  { id: 'elezioni-anticipate', title: 'Urne aperte', description: 'Promuovi un pedone dalla 6ª traversa con Elezioni anticipate.', badgeUrl: '/badges/elezioni-anticipate.svg' },
+  { id: 'alt-account', title: 'Scambio di identità', description: 'Scambia il tuo Cavallo con uno avversario usando Alt account.', badgeUrl: '/badges/alt-account.svg' },
+  { id: 'ricomincia-da-capo', title: 'Ritorno alle origini', description: 'Riporta un pezzo in casa di partenza con Ricomincia da capo.', badgeUrl: '/badges/ricomincia-da-capo.svg' },
+  { id: 'linciaggio', title: 'Folla in marcia', description: 'Cattura di lato un pezzo nemico con Linciaggio.', badgeUrl: '/badges/linciaggio.svg' },
 ];
 
 export const ACHIEVEMENT_BY_ID: Record<AchievementId, AchievementDef> = Object.fromEntries(
@@ -122,7 +140,7 @@ export const evaluateGameAchievements = (ctx: MatchAchievementContext): Achievem
     if (ctx.variant === 'discepoli') earned.push('vittoria-discepoli');
     if (ctx.chaos) earned.push('vittoria-caos');
     if (ctx.vsBot) earned.push('bot-battuto');
-    if (ctx.vsBot && typeof ctx.botLevel === 'number' && ctx.botLevel >= (ctx.maxBotLevel ?? 4)) {
+    if (ctx.vsBot && typeof ctx.botLevel === 'number' && ctx.botLevel >= (ctx.maxBotLevel ?? 6)) {
       earned.push('bot-maestro');
     }
     if (countOf('purga-purga') > 0) earned.push('purga-matto');
@@ -135,6 +153,15 @@ export const evaluateGameAchievements = (ctx: MatchAchievementContext): Achievem
   if (countOf('al-patibolo') > 0) earned.push('patibolo-reale');
   if (countOf('comunicato-in-maiuscolo') > 0) earned.push('comunicato-urlato');
   if (countOf('fuori-dai-piedi') > 0) earned.push('fuori-dai-piedi');
+  if (countOf('colpo-di-stato') > 0) earned.push('colpo-di-stato');
+  if (countOf('raggio-di-pippo') > 0) earned.push('raggio-di-pippo');
+  if (countOf('cannonata') > 0) earned.push('cannonata');
+  if (countOf('degradazione') > 0) earned.push('degradazione');
+  if (countOf('cambio-di-colore') > 0) earned.push('cambio-di-colore');
+  if (countOf('elezioni-anticipate') > 0) earned.push('elezioni-anticipate');
+  if (countOf('alt-account') > 0) earned.push('alt-account');
+  if (countOf('ricomincia-da-capo') > 0) earned.push('ricomincia-da-capo');
+  if (countOf('linciaggio') > 0) earned.push('linciaggio');
   if (ctx.drawsUsed >= 5) earned.push('mano-piena');
   if (ctx.profile.bestStreak >= 3) earned.push('serie-3');
   if (ctx.profile.bestStreak >= 5) earned.push('serie-5');

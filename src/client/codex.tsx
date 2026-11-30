@@ -140,3 +140,116 @@ const CodexDialog = ({ onClose }: { onClose(): void }) => {
     </div>
   );
 };
+
+export const CodexPage = () => {
+  const [tab, setTab] = useState<'regole' | 'traguardi'>('regole');
+  const unlocked = getUnlockedAchievements();
+  const unlockedCount = Object.keys(unlocked).length;
+  const go = (path: string) => {
+    history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+  return (
+    <div class="page">
+      <header class="topbar">
+        <button class="wordmark" type="button" onClick={() => go('/')}>
+          Scacchi dei Discepoli
+        </button>
+        <div class="topbar-actions">
+          <button class="ghost" type="button" onClick={() => go('/abilita')}>
+            Abilità
+          </button>
+          <button class="ghost" type="button" onClick={() => go('/tutorial')}>
+            Tutorial
+          </button>
+          <button class="ghost" type="button" onClick={() => go('/')}>
+            Home
+          </button>
+        </div>
+      </header>
+      <main class="codex codex-page" aria-label="Codex dei Discepoli">
+        <header class="codex-head">
+          <h1>Codex dei Discepoli</h1>
+          <div class="codex-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'regole'}
+              class={tab === 'regole' ? 'chip is-on' : 'chip'}
+              onClick={() => setTab('regole')}
+            >
+              Regole e Discepoli
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'traguardi'}
+              class={tab === 'traguardi' ? 'chip is-on' : 'chip'}
+              onClick={() => setTab('traguardi')}
+            >
+              Traguardi ({unlockedCount}/{ACHIEVEMENTS.length})
+            </button>
+          </div>
+        </header>
+        <div class="codex-body">
+          {tab === 'traguardi' ? (
+            <section>
+              <h3>Sigilli sbloccabili ({unlockedCount}/{ACHIEVEMENTS.length})</h3>
+              <div class="badge-grid">
+                {ACHIEVEMENTS.map((a) => (
+                  <article class={`badge-card ${unlocked[a.id] ? 'is-unlocked' : 'is-locked'}`} key={a.id}>
+                    <img src={a.badgeUrl} alt="" width="48" height="48" loading="lazy" />
+                    <div>
+                      <p class="badge-title">{a.title}</p>
+                      <p class="badge-desc">{a.description}</p>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : (
+            <>
+              <section class="codex-rules">
+                <h3>Regole</h3>
+                <ul>
+                  {REGOLE.map((r) => (
+                    <li key={r.titolo}>
+                      <b>{r.titolo}.</b> {r.testo}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+              <section>
+                <div class="codex-section-head">
+                  <h3>I 9 personaggi (18 abilità)</h3>
+                  <button class="ghost" type="button" onClick={() => go('/abilita')}>
+                    Apri pagina Abilità e difficoltà →
+                  </button>
+                </div>
+                <div class="codex-grid">
+                  {Object.values(CHARACTERS).map((c) => {
+                    const nome = c.nameByColor ? `${c.nameByColor.white} / ${c.nameByColor.black}` : c.name;
+                    return (
+                      <article class="codex-card" key={c.id}>
+                        <div class="portrait">
+                          <img src={characterArtUrl('white', c.role, c.pair)} alt="" />
+                        </div>
+                        <p class="name">{nome}</p>
+                        <p class="role">{NOME_RUOLO[c.role] ?? c.role}</p>
+                        {c.abilityIds.map((aid) => (
+                          <p class="ability" key={aid}>
+                            <b>{NOME_ABILITA[aid]}:</b> {ABILITIES[aid]?.text}
+                          </p>
+                        ))}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+};

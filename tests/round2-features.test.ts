@@ -1,18 +1,24 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ACHIEVEMENTS, evaluateGameAchievements, evaluatePuzzleAchievements } from '../src/client/achievements.ts';
 import { ABILITY_CALLOUTS, calloutPhraseFor } from '../src/client/callouts.tsx';
 import { emptyProfile, favoriteCharacterId, recordGameOutcome } from '../src/client/profile.ts';
 import { classifyMoments } from '../src/client/review.ts';
-import { ABILITIES } from '../src/shared/abilities/index.ts';
+import { ABILITIES, ABILITY_PAYLOAD_KIND } from '../src/shared/abilities/index.ts';
 import { isEcoAbility, type AbilityId, type BaseAbilityId } from '../src/shared/discepoli-types.ts';
 import { discepoli } from '../src/shared/discepoli.ts';
+import { makePgn } from '../src/shared/pgn.ts';
 import { replay } from '../src/shared/variant.ts';
 
-describe('Profilo locale, 20 Traguardi, Recap Brillante e Callout', () => {
-  it('tutti e 20 i Traguardi hanno ID unici e path SVG validi', () => {
-    expect(ACHIEVEMENTS).toHaveLength(20);
-    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(20);
-    for (const a of ACHIEVEMENTS) expect(a.badgeUrl).toBe(`/badges/${a.id}.svg`);
+describe('Profilo locale, 29 Traguardi, Recap Brillante e Callout', () => {
+  it('tutti e 29 i Traguardi hanno ID unici e file SVG realmente presenti su disco', () => {
+    expect(ACHIEVEMENTS).toHaveLength(29);
+    expect(new Set(ACHIEVEMENTS.map((a) => a.id)).size).toBe(29);
+    for (const a of ACHIEVEMENTS) {
+      expect(a.badgeUrl).toBe(`/badges/${a.id}.svg`);
+      expect(existsSync(join(process.cwd(), 'src/client/public', a.badgeUrl))).toBe(true);
+    }
   });
 
   it('recordGameOutcome è idempotente su gameId e calcola serie, abilità e Discepolo preferito', () => {
@@ -23,7 +29,7 @@ describe('Profilo locale, 20 Traguardi, Recap Brillante e Callout', () => {
         variant: 'discepoli',
         chaos: true,
         vsBot: true,
-        botLevel: 4,
+        botLevel: 6,
         outcome: 'win',
         abilitiesUsed: ['cannonata', 'purga-purga'],
       },
@@ -34,7 +40,7 @@ describe('Profilo locale, 20 Traguardi, Recap Brillante e Callout', () => {
     expect(p1.modes.caos.won).toBe(1);
     expect(p1.modes.bot.won).toBe(1);
     expect(p1.bestStreak).toBe(1);
-    expect(p1.botLevelsBeaten).toEqual([4]);
+    expect(p1.botLevelsBeaten).toEqual([6]);
     expect(favoriteCharacterId(p1)).toBeTruthy();
 
     // Duplicato ignorato
@@ -44,7 +50,7 @@ describe('Profilo locale, 20 Traguardi, Recap Brillante e Callout', () => {
         variant: 'discepoli',
         chaos: true,
         vsBot: true,
-        botLevel: 4,
+        botLevel: 6,
         outcome: 'win',
         abilitiesUsed: ['cannonata'],
       },
@@ -52,14 +58,28 @@ describe('Profilo locale, 20 Traguardi, Recap Brillante e Callout', () => {
     );
     expect(a2).toBe(false);
 
+    // Default maxBotLevel è 6: livello 4 non sblocca bot-maestro, livello 6 sì
+    const earnedLvl4 = evaluateGameAchievements({
+      won: true,
+      variant: 'discepoli',
+      chaos: false,
+      vsBot: true,
+      botLevel: 4,
+      abilitiesPlayed: ['cannonata', 'linciaggio'],
+      drawsUsed: 0,
+      profile: p1,
+    });
+    expect(earnedLvl4).not.toContain('bot-maestro');
+    expect(earnedLvl4).toContain('cannonata');
+    expect(earnedLvl4).toContain('linciaggio');
+
     const earned = evaluateGameAchievements({
       won: true,
       variant: 'discepoli',
       chaos: true,
       vsBot: true,
-      botLevel: 4,
-      maxBotLevel: 4,
-      abilitiesPlayed: ['purga-purga', 'al-patibolo'],
+      botLevel: 6,
+      abilitiesPlayed: ['purga-purga', 'al-patibolo', 'colpo-di-stato'],
       drawsUsed: 5,
       profile: p1,
     });
@@ -68,6 +88,7 @@ describe('Profilo locale, 20 Traguardi, Recap Brillante e Callout', () => {
     expect(earned).toContain('vittoria-caos');
     expect(earned).toContain('bot-maestro');
     expect(earned).toContain('purga-matto');
+    expect(earned).toContain('colpo-di-stato');
     expect(earned).toContain('mano-piena');
   });
 
@@ -78,13 +99,32 @@ describe('Profilo locale, 20 Traguardi, Recap Brillante e Callout', () => {
     expect(evaluatePuzzleAchievements(p)).toEqual(['enigma-risolto', 'tempesta-10']);
   });
 
-  it('tutte e 18 le abilità base hanno una battuta dedicata e le carte Eco usano il prefisso Eco', () => {
+  it('tutte e 18 le abilità base hanno una battuta dedicata, payloadKind condiviso e le carte Eco usano il prefisso Eco', () => {
     const baseIds = (Object.keys(ABILITIES) as AbilityId[]).filter((id): id is BaseAbilityId => !isEcoAbility(id));
     expect(baseIds).toHaveLength(18);
     for (const id of baseIds) {
       expect(ABILITY_CALLOUTS[id]?.length).toBeGreaterThan(4);
+      expect(ABILITY_PAYLOAD_KIND[id]).toBeTruthy();
     }
     expect(calloutPhraseFor('rivolta-eco')).toMatch(/^Eco · /);
+  });
+
+  it('makePgn include header Variant/Chaos e commenti Abilità per Discepoli (P2-7)', () => {
+    const pgn = makePgn({
+      names: { white: 'Anna', black: 'Bruno' },
+      sans: ['e4', '--', 'Nf3'],
+      labels: [null, 'Purga Purga — colonna e', null],
+      result: { winner: 'white', reason: 'checkmate' },
+      createdAt: Date.UTC(2026, 10, 30),
+      tcId: '5+3',
+      initialMs: 300_000,
+      incrementMs: 3_000,
+      variant: 'discepoli',
+      chaos: 'scacco-doppio',
+    });
+    expect(pgn).toContain('[Variant "Discepoli"]');
+    expect(pgn).toContain('[Chaos "scacco-doppio"]');
+    expect(pgn).toContain('-- { Abilità: Purga Purga — colonna e }');
   });
 
   it('classifyMoments rileva errore grave (blunder) e mossa migliore', () => {

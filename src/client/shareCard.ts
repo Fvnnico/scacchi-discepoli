@@ -37,8 +37,29 @@ export const mvpAbilityOf = (moves: readonly string[]): AbilityId | null => {
   return best;
 };
 
-/** Genera un PNG Data URL (800×440) della cartolina partita nel tema visivo attivo. */
-export const renderShareCardPng = (view: GameView, finalFen: string): string => {
+const ROLE_LETTER: Record<string, string> = {
+  king: 'K',
+  queen: 'Q',
+  rook: 'R',
+  bishop: 'B',
+  knight: 'N',
+  pawn: 'P',
+};
+
+const loadImage = (src: string): Promise<HTMLImageElement | null> =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+
+const drawShareCard = (
+  view: GameView,
+  finalFen: string,
+  sprites: ReadonlyMap<string, HTMLImageElement>,
+): string => {
   const canvas = document.createElement('canvas');
   canvas.width = 800;
   canvas.height = 440;
@@ -81,15 +102,21 @@ export const renderShareCardPng = (view: GameView, finalFen: string): string => 
     for (const [sq, piece] of parsed.value.board) {
       const f = squareFile(sq);
       const r = 7 - squareRank(sq);
-      const ch = piece.role === 'knight' ? 'n' : piece.role[0]!;
-      const glyph = PIECE_GLYPH[piece.color === 'white' ? ch.toUpperCase() : ch] ?? '';
-      ctx.fillStyle = piece.color === 'white' ? '#ffffff' : '#1b1410';
-      ctx.strokeStyle = piece.color === 'white' ? '#1b1410' : '#f4ebd9';
-      ctx.lineWidth = 1.5;
-      const cx = bx + f * sqSize + sqSize / 2;
-      const cy = by + r * sqSize + sqSize / 2 + 1;
-      ctx.strokeText(glyph, cx, cy);
-      ctx.fillText(glyph, cx, cy);
+      const spriteKey = `${piece.color === 'white' ? 'w' : 'b'}${ROLE_LETTER[piece.role] ?? 'P'}`;
+      const sprite = sprites.get(spriteKey);
+      if (sprite) {
+        ctx.drawImage(sprite, bx + f * sqSize + 2, by + r * sqSize + 2, sqSize - 4, sqSize - 4);
+      } else {
+        const ch = piece.role === 'knight' ? 'n' : piece.role[0]!;
+        const glyph = PIECE_GLYPH[piece.color === 'white' ? ch.toUpperCase() : ch] ?? '';
+        ctx.fillStyle = piece.color === 'white' ? '#ffffff' : '#1b1410';
+        ctx.strokeStyle = piece.color === 'white' ? '#1b1410' : '#f4ebd9';
+        ctx.lineWidth = 1.5;
+        const cx = bx + f * sqSize + sqSize / 2;
+        const cy = by + r * sqSize + sqSize / 2 + 1;
+        ctx.strokeText(glyph, cx, cy);
+        ctx.fillText(glyph, cx, cy);
+      }
     }
   }
 
@@ -158,8 +185,32 @@ export const renderShareCardPng = (view: GameView, finalFen: string): string => 
   return canvas.toDataURL('image/png');
 };
 
-export const downloadShareCard = (view: GameView, finalFen: string): void => {
-  const dataUrl = renderShareCardPng(view, finalFen);
+/** Genera un PNG Data URL sincrono (800×440) della cartolina partita nel tema visivo attivo. */
+export const renderShareCardPng = (view: GameView, finalFen: string): string =>
+  drawShareCard(view, finalFen, new Map());
+
+/** Genera un PNG Data URL (800×440) usando gli SVG reali dei pezzi Discepoli/cburnett. */
+export const renderShareCardPngAsync = async (view: GameView, finalFen: string): Promise<string> => {
+  const sprites = new Map<string, HTMLImageElement>();
+  const parsed = parseFen(finalFen);
+  if (parsed.isOk && typeof Image !== 'undefined') {
+    const folder = view.variant === 'discepoli' ? 'discepoli' : 'cburnett';
+    const keys = new Set<string>();
+    for (const [, piece] of parsed.value.board) {
+      keys.add(`${piece.color === 'white' ? 'w' : 'b'}${ROLE_LETTER[piece.role] ?? 'P'}`);
+    }
+    await Promise.all(
+      [...keys].map(async (key) => {
+        const img = await loadImage(`/pieces/${folder}/${key}.svg`);
+        if (img) sprites.set(key, img);
+      }),
+    );
+  }
+  return drawShareCard(view, finalFen, sprites);
+};
+
+export const downloadShareCard = async (view: GameView, finalFen: string): Promise<void> => {
+  const dataUrl = await renderShareCardPngAsync(view, finalFen);
   const link = document.createElement('a');
   link.href = dataUrl;
   link.download = `scacchi-discepoli-${view.id}.png`;

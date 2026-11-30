@@ -166,22 +166,44 @@ export const createApp = ({ store, now = Date.now, trustProxy: trustProxyOpt, ma
     return creator ? `${creator.name} ti sfida a scacchi` : 'Scacchi dei Discepoli';
   };
 
+  const CACHEABLE_PREFIXES = ['/pieces/', '/cards/', '/badges/', '/cursors/', '/emotes/', '/icons/', '/stockfish/'];
+
   const serveFile = async (req: IncomingMessage, res: ServerResponse, pathname: string): Promise<boolean> => {
     const target = resolve(staticDir, `.${pathname}`);
     if (!target.startsWith(staticDir + sep)) return false;
     if (!existsSync(target)) return false;
     const info = await stat(target);
     if (!info.isFile()) return false;
-    const type = MIME[extname(target).toLowerCase()] ?? 'application/octet-stream';
-    const immutable = pathname.startsWith('/assets/');
     const ext = extname(target).toLowerCase();
+    const type = MIME[ext] ?? 'application/octet-stream';
+    const immutable = pathname.startsWith('/assets/');
+    const cacheableAsset = !immutable && CACHEABLE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+    const etag = `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
+    const cacheControl = immutable
+      ? 'public, max-age=31536000, immutable'
+      : cacheableAsset
+        ? 'public, max-age=86400, stale-while-revalidate=604800'
+        : 'no-cache';
+
+    const ifNoneMatch = req.headers['if-none-match'];
+    if (typeof ifNoneMatch === 'string' && ifNoneMatch.split(',').some((tag) => tag.trim() === etag)) {
+      res.writeHead(304, {
+        ...SECURITY_HEADERS,
+        etag,
+        'cache-control': cacheControl,
+      });
+      res.end();
+      return true;
+    }
+
     const gzip =
       COMPRESSIBLE.has(ext) && info.size > 1_024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
     res.writeHead(200, {
       ...SECURITY_HEADERS,
       'content-type': type,
+      etag,
       ...(gzip ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : { 'content-length': info.size }),
-      'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'cache-control': cacheControl,
     });
     if (req.method === 'HEAD') {
       res.end();

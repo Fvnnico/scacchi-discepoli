@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { AbilitiesPage } from './abilitiesPage.tsx';
 import { AchievementToastHost } from './achievementToast.tsx';
+import { CodexPage } from './codex.tsx';
 import { GamePage } from './game.tsx';
 import { Home } from './home.tsx';
 import { Lobby } from './lobby.tsx';
@@ -34,6 +35,7 @@ export const App = () => {
   else if (path === '/enigma') page = <PuzzlesPage initialMode="daily" />;
   else if (path === '/tempesta') page = <PuzzlesPage initialMode="storm" />;
   else if (path === '/abilita') page = <AbilitiesPage />;
+  else if (path === '/codex') page = <CodexPage />;
   else if (path === '/tutorial') page = <TutorialPage />;
   else if (path === '/profilo') page = <ProfilePage />;
   else page = <Home />;

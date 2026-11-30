@@ -16,6 +16,16 @@ export interface AbilityApplyContext {
   color: Color;
 }
 
+/** Forma del bersaglio richiesto da un'abilità (fonte unica di verità per UI, enigmi e bot). */
+export type AbilityPayloadKind =
+  | 'none'
+  | 'file'
+  | 'square'
+  | 'squares'
+  | 'squarePair'
+  | 'roleAndSquare'
+  | 'banEvasion';
+
 /**
  * Un'abilità: un file, una entry nel registro ABILITIES. Non deve mai importare
  * codice del motore, solo questo contratto, board e geometry.
@@ -30,6 +40,7 @@ export interface AbilityModule {
    * lascerebbe in stallo o che lascerebbero il proprio re sotto scacco.
    */
   readonly targetKind?: 'square' | 'file';
+  readonly payloadKind?: AbilityPayloadKind;
   /** Lista dei bersagli validi (case o file, secondo il tipo di payload). Vuota se l'abilità non ha scelta. */
   targets(ctx: AbilityQueryContext): string[];
   /** Vero se il payload scelto dal giocatore è un bersaglio lecito in questa posizione. */

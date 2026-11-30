@@ -7,6 +7,8 @@ export type SynthNote = {
   type?: OscillatorType;
   gain?: number;
   delay?: number;
+  /** Breve impulso di rumore bianco filtrato (colpo di legno, cattura, fruscio carta). */
+  noise?: { filterFreq: number; q?: number; type?: BiquadFilterType };
 };
 
 export type SoundName = 'move' | 'capture' | 'check' | 'checkmate' | 'end' | 'start' | 'cardPlay';
@@ -26,16 +28,20 @@ export interface Theme {
   pieceSet: string;
   board: { light: string; dark: string; lastMove: string; check: string; selected: string };
   sounds: Record<SoundName, SynthNote[]>;
-  /** Un suono sintetizzato distinto per ciascuna delle 9 abilità, giocato quando una carta viene usata. */
+  /** Un suono sintetizzato distinto per ciascuna delle abilità, giocato quando una carta viene usata. */
   abilitySounds: Record<AbilityId, SynthNote[]>;
   phrases: Record<PhraseName, string[]>;
 }
 
 const classicSounds: Theme['sounds'] = {
-  move: [{ freq: 220, endFreq: 140, duration: 0.07, type: 'triangle', gain: 0.35 }],
+  move: [
+    { freq: 210, endFreq: 130, duration: 0.065, type: 'triangle', gain: 0.3 },
+    { freq: 750, duration: 0.032, gain: 0.18, noise: { filterFreq: 950, q: 1.4, type: 'bandpass' } },
+  ],
   capture: [
-    { freq: 180, endFreq: 90, duration: 0.11, type: 'square', gain: 0.22 },
-    { freq: 320, endFreq: 160, duration: 0.06, type: 'triangle', gain: 0.25 },
+    { freq: 175, endFreq: 82, duration: 0.11, type: 'square', gain: 0.2 },
+    { freq: 320, endFreq: 150, duration: 0.06, type: 'triangle', gain: 0.22 },
+    { freq: 1200, duration: 0.055, gain: 0.28, noise: { filterFreq: 1400, q: 0.9, type: 'bandpass' } },
   ],
   check: [
     { freq: 660, duration: 0.09, type: 'sine', gain: 0.3 },
@@ -57,9 +63,10 @@ const classicSounds: Theme['sounds'] = {
     { freq: 392, duration: 0.1, type: 'sine', gain: 0.25 },
     { freq: 587, duration: 0.14, type: 'sine', gain: 0.25, delay: 0.1 },
   ],
-  /** Breve "whoosh" quando si lancia una carta abilità, prima della risposta del server. */
+  /** Breve fruscio di carta quando si lancia una carta abilità, prima della risposta del server. */
   cardPlay: [
-    { freq: 900, endFreq: 260, duration: 0.14, type: 'sawtooth', gain: 0.14 },
+    { freq: 900, endFreq: 260, duration: 0.13, type: 'sawtooth', gain: 0.11 },
+    { freq: 2200, duration: 0.09, gain: 0.2, noise: { filterFreq: 2400, q: 1.2, type: 'highpass' } },
   ],
 };
 
