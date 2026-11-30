@@ -272,6 +272,9 @@ export const Home = () => {
         <div class="topbar-actions">
           <ThemePicker />
           <CodexButton />
+          <button class="ghost" onClick={() => navigate('/enigma')}>
+            Enigma del Giorno
+          </button>
           <button class="ghost" onClick={() => navigate('/lobby')}>
             Stanze aperte
           </button>
@@ -314,6 +317,21 @@ export const Home = () => {
             </button>
           </div>
           <p class="cta-sub">Niente account: scegli un nome e sei in partita.</p>
+        </section>
+
+        <section class="home-enigma-banner" aria-label="Sfide tattiche">
+          <div class="home-enigma-copy">
+            <h2>Enigma del Giorno &amp; Tempesta di Abilità</h2>
+            <p>Allena le carte dei Discepoli con un matto quotidiano o una raffica arcade da 3 minuti.</p>
+          </div>
+          <div class="home-enigma-actions">
+            <button class="btn btn-primary" onClick={() => navigate('/enigma')}>
+              Enigma del Giorno
+            </button>
+            <button class="btn btn-dark" onClick={() => navigate('/tempesta')}>
+              Tempesta (3 min)
+            </button>
+          </div>
         </section>
 
         <LiveStrip rooms={inCorso} />

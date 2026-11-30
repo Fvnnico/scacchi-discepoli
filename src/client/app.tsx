@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { EnigmaPage } from './enigma.tsx';
 import { GamePage } from './game.tsx';
 import { Home } from './home.tsx';
 import { Lobby } from './lobby.tsx';
@@ -22,6 +23,8 @@ export const App = () => {
   const match = GAME_PATH.exec(path);
   if (match) return <GamePage key={match[1]} id={match[1]!} />;
   if (path === '/lobby') return <Lobby />;
+  if (path === '/enigma') return <EnigmaPage key="enigma" />;
+  if (path === '/tempesta') return <EnigmaPage key="tempesta" initialMode="tempesta" />;
   // path è solo location.pathname: una query string come ?modo=bot non lo tocca,
   // la legge Play direttamente da location.search.
   if (path === '/gioca') return <Play />;

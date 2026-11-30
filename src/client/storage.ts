@@ -62,3 +62,85 @@ export const getBotConfig = (gameId: string): BotConfig | null => {
 
 export const saveBotConfig = (gameId: string, config: BotConfig): void =>
   write(BOT_PREFIX + gameId, JSON.stringify(config));
+
+// ── Progressi Enigma del Giorno e Tempesta di Abilità ──────────────────────
+const ENIGMA_SOLVED_KEY = 'sdd.enigma.solved';
+const ENIGMA_STREAK_KEY = 'sdd.enigma.streak';
+const ENIGMA_LAST_DAY_KEY = 'sdd.enigma.lastDay';
+const ENIGMA_COUNT_KEY = 'enigmaRisolti';
+const TEMPESTA_RECORD_KEY = 'tempestaRecord';
+const TEMPESTA_COMBO_KEY = 'sdd.tempesta.maxCombo';
+
+export interface EnigmaProgress {
+  solvedIds: string[];
+  enigmaRisolti: number;
+  streak: number;
+  lastDailyDay: string | null;
+}
+
+const dispatchProgress = (detail: Record<string, unknown>): void => {
+  try {
+    window.dispatchEvent(new CustomEvent('sdd:progress', { detail }));
+  } catch {
+    // ambiente senza window (es. test)
+  }
+};
+
+export const getEnigmaProgress = (): EnigmaProgress => {
+  let solvedIds: string[] = [];
+  const raw = read(ENIGMA_SOLVED_KEY);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) solvedIds = parsed.filter((x): x is string => typeof x === 'string');
+    } catch {
+      solvedIds = [];
+    }
+  }
+  const streak = Math.max(0, Number(read(ENIGMA_STREAK_KEY)) || 0);
+  const lastDailyDay = read(ENIGMA_LAST_DAY_KEY);
+  return { solvedIds, enigmaRisolti: solvedIds.length, streak, lastDailyDay };
+};
+
+const isYesterday = (prev: string, today: string): boolean => {
+  const a = new Date(`${prev}T00:00:00Z`).getTime();
+  const b = new Date(`${today}T00:00:00Z`).getTime();
+  return Number.isFinite(a) && Number.isFinite(b) && Math.round((b - a) / 86_400_000) === 1;
+};
+
+export const recordEnigmaSolved = (puzzleId: string, dailyDateKey?: string): EnigmaProgress => {
+  const cur = getEnigmaProgress();
+  const solvedSet = new Set(cur.solvedIds);
+  solvedSet.add(puzzleId);
+  const solvedIds = [...solvedSet];
+  write(ENIGMA_SOLVED_KEY, JSON.stringify(solvedIds));
+  write(ENIGMA_COUNT_KEY, String(solvedIds.length));
+
+  let streak = cur.streak;
+  let lastDailyDay = cur.lastDailyDay;
+  if (dailyDateKey && lastDailyDay !== dailyDateKey) {
+    streak = lastDailyDay && isYesterday(lastDailyDay, dailyDateKey) ? streak + 1 : 1;
+    lastDailyDay = dailyDateKey;
+    write(ENIGMA_STREAK_KEY, String(streak));
+    write(ENIGMA_LAST_DAY_KEY, lastDailyDay);
+  }
+
+  const next: EnigmaProgress = { solvedIds, enigmaRisolti: solvedIds.length, streak, lastDailyDay };
+  dispatchProgress({ kind: 'enigma', ...next });
+  return next;
+};
+
+export const getTempestaRecord = (): number => Math.max(0, Number(read(TEMPESTA_RECORD_KEY)) || 0);
+export const getTempestaMaxCombo = (): number => Math.max(0, Number(read(TEMPESTA_COMBO_KEY)) || 0);
+
+export const saveTempestaResult = (score: number, maxCombo: number): { record: number; bestCombo: number; isNewRecord: boolean } => {
+  const prevRecord = getTempestaRecord();
+  const prevCombo = getTempestaMaxCombo();
+  const isNewRecord = score > prevRecord;
+  const record = Math.max(prevRecord, score);
+  const bestCombo = Math.max(prevCombo, maxCombo);
+  write(TEMPESTA_RECORD_KEY, String(record));
+  write(TEMPESTA_COMBO_KEY, String(bestCombo));
+  dispatchProgress({ kind: 'tempesta', score, maxCombo, tempestaRecord: record, bestCombo, isNewRecord });
+  return { record, bestCombo, isNewRecord };
+};
