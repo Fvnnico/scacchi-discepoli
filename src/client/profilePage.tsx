@@ -129,7 +129,7 @@ export const ProfilePage = () => {
               {BOT_LEVELS.map((lvl) => {
                 const beaten = profile.botLevelsBeaten.includes(lvl.id);
                 return (
-                  <span key={lvl.id} class={`chip ${beaten ? 'is-on' : ''}`}>
+                  <span key={lvl.id} class={`chip ${beaten ? 'is-on' : 'is-unbeaten'}`}>
                     {beaten ? '✓ ' : ''}{lvl.nome}
                   </span>
                 );
@@ -140,7 +140,12 @@ export const ProfilePage = () => {
           <div class="card">
             <h2>Abilità più usate</h2>
             {abilityRows.length === 0 ? (
-              <p class="hint">Gioca qualche partita in modalità Discepoli per vedere le tue statistiche per carta.</p>
+              <div class="empty-stat-box">
+                <p class="hint">Gioca qualche partita in modalità Discepoli per vedere le tue statistiche per carta.</p>
+                <button type="button" class="primary" onClick={() => navigate('/gioca')}>
+                  Gioca ora
+                </button>
+              </div>
             ) : (
               <div class="ability-stats">
                 {abilityRows.map(([aid, stat]) => {

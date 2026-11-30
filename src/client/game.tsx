@@ -196,7 +196,7 @@ const DraftScreen = ({ view, draft, io, tick, receivedAt, connected, onPick }: D
     draft.deadline === null
       ? DRAFT_PICK_MS
       : Math.max(0, draft.msLeft !== undefined && draft.msLeft !== null ? receivedAt + draft.msLeft - tick : draft.deadline - tick);
-  const secondi = Math.ceil(rimastiMs / 1000);
+  const secondi = Math.min(Math.round(DRAFT_PICK_MS / 1000), Math.ceil(rimastiMs / 1000));
   const percent = Math.max(0, Math.min(100, (rimastiMs / DRAFT_PICK_MS) * 100));
   const coloreAvversario: Color = io ? opposite(io) : 'black';
   const coloreMio: Color = io ?? 'white';
