@@ -1,7 +1,7 @@
-import { expect, test } from '@playwright/test';
+﻿import { expect, test } from '@playwright/test';
 import { clickSquare, creaPartita, entraInPartita } from './helpers.ts';
 
-test('due amici giocano a Discepoli e usano due abilità diverse', async ({ browser }) => {
+test('due amici giocano a Discepoli e usano due abilitÃ  diverse', async ({ browser }) => {
   const anna = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const bruno = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const paginaAnna = await anna.newPage();
@@ -64,4 +64,39 @@ test('due amici giocano a Discepoli e usano due abilità diverse', async ({ brow
 
   await anna.close();
   await bruno.close();
+});
+
+test('i bersagli di Rivolta si scelgono cliccando sulla scacchiera e il Codex si apre', async ({ browser }) => {
+  const anna = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const bruno = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const paginaAnna = await anna.newPage();
+  const paginaBruno = await bruno.newPage();
+  const link = await creaPartita(paginaAnna, 'Anna', '5+3', 'Discepoli');
+  await entraInPartita(paginaBruno, link, 'Bruno');
+  await expect(paginaAnna.locator('.turn-line')).toContainText('Tocca a te');
+
+  await paginaAnna.getByRole('button', { name: '? Regole' }).click();
+  const codex = paginaAnna.getByRole('dialog', { name: 'Codex dei Discepoli' });
+  await expect(codex).toContainText('Pescata su scacco');
+  await expect(codex.locator('.codex-card')).toHaveCount(9);
+  await paginaAnna.screenshot({ path: 'test-results/codex.png' });
+  await paginaAnna.keyboard.press('Escape');
+  await expect(codex).toHaveCount(0);
+
+  const abilita = paginaAnna.locator('.card.abilities');
+  await abilita.locator('.ability-card', { hasText: 'Discepolo' }).locator('.use-btn').click();
+  await expect(paginaAnna.locator('.target-cell.is-target').first()).toBeVisible();
+
+  // Esc annulla e riporta alla mano
+  await paginaAnna.keyboard.press('Escape');
+  await expect(paginaAnna.locator('.target-layer')).toHaveCount(0);
+
+  await abilita.locator('.ability-card', { hasText: 'Discepolo' }).locator('.use-btn').click();
+  await paginaAnna.locator('.target-cell[data-sq="a2"]').click();
+  await paginaAnna.locator('.target-cell[data-sq="b2"]').click();
+  await expect(paginaAnna.locator('.target-cell.is-chosen')).toHaveCount(2);
+  await paginaAnna.screenshot({ path: 'test-results/bersagli-rivolta.png' });
+  await abilita.getByRole('button', { name: 'Conferma', exact: true }).click();
+  await expect(paginaAnna.locator('.move-san').last()).toContainText('Rivolta');
+  await expect(paginaBruno.locator('.move-san').last()).toContainText('Rivolta');
 });

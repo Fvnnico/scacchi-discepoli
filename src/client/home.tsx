@@ -5,6 +5,7 @@ import { TIME_CONTROLS } from '../shared/timecontrols.ts';
 import { MAX_NAME_LENGTH, cleanName } from '../shared/text.ts';
 import { VARIANTS } from '../shared/variants.ts';
 import { navigate } from './app.tsx';
+import { CodexButton } from './codex.tsx';
 import { characterArtUrl } from './pieceIdentity.ts';
 import { saveName, saveToken, getName } from './storage.ts';
 import { ERRORI, NOME_ABILITA, NOME_RUOLO, nomeColore } from './texts.ts';
@@ -258,6 +259,7 @@ export const Home = () => {
         </span>
         <div class="topbar-actions">
           <ThemePicker />
+          <CodexButton />
           <button class="ghost" onClick={() => navigate('/lobby')}>
             Stanze aperte
           </button>

@@ -690,9 +690,55 @@ legend.label {
 }
 
 .board,
+.board .board-host,
 .board .cg-wrap {
   width: 100%;
   height: 100%;
+}
+
+.board {
+  position: relative;
+}
+
+/* Livello bersagli: sopra la scacchiera, 64 celle, solo le case legali sono cliccabili. */
+.target-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  cursor: crosshair;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.target-cell.is-target {
+  cursor: pointer;
+  background: radial-gradient(circle, var(--dot-core) 0% 22%, var(--dot-ring) 23% 30%, transparent 31%);
+  box-shadow: inset 0 0 0 3px var(--brass);
+  animation: target-pulse 1.1s ease-in-out infinite;
+}
+
+.target-cell.is-target:hover {
+  background-color: rgba(210, 158, 60, 0.4);
+}
+
+.target-cell.is-chosen {
+  background: rgba(210, 158, 60, 0.55);
+  box-shadow: inset 0 0 0 4px var(--red);
+  animation: none;
+}
+
+@keyframes target-pulse {
+  50% {
+    box-shadow: inset 0 0 0 5px var(--brass);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .target-cell.is-target {
+    animation: none;
+  }
 }
 
 .cg-wrap cg-board {
@@ -2078,4 +2124,109 @@ legend.label {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* -------- Codex dei Discepoli -------- */
+.codex-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgba(10, 6, 4, 0.7);
+}
+
+.codex {
+  width: min(920px, 100%);
+  max-height: calc(100vh - 24px);
+  display: flex;
+  flex-direction: column;
+  background: var(--cream);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 0 rgba(18, 10, 6, 0.4), 0 18px 40px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.codex-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: var(--brown);
+  color: var(--cream-2);
+}
+
+.codex-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+}
+
+.codex-body {
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+  display: grid;
+  gap: 14px;
+}
+
+.codex h3 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  color: var(--red);
+}
+
+.codex-rules ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 5px;
+  font-size: 0.92rem;
+}
+
+.codex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.codex-card {
+  display: grid;
+  gap: 3px;
+  padding: 10px;
+  background: var(--cream-2);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  align-content: start;
+}
+
+.codex-card .portrait {
+  display: flex;
+  justify-content: center;
+}
+
+.codex-card .portrait img {
+  width: 64px;
+  height: 64px;
+}
+
+.codex-card .name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-align: center;
+}
+
+.codex-card .role {
+  margin: 0;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--brown);
+}
+
+.codex-card .ability {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
 }

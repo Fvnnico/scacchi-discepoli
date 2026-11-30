@@ -3,6 +3,7 @@ import type { Api } from 'chessground/api';
 import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
 import type { Dests, Key } from 'chessground/types';
+import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import type { Color } from '../shared/variant.ts';
 import type { Theme } from '../shared/themes.ts';
@@ -22,8 +23,21 @@ export interface BoardProps {
   pieceIdentities?: Map<string, Pair>;
   /** Case toccate dall'ultima abilità usata, da evidenziare (nessun effetto sulle regole, solo visivo). */
   highlightSquares?: string[];
+  /** Modalità bersagli: le case legali si illuminano e si clicca direttamente sulla scacchiera. */
+  targeting?: BoardTargeting | null;
   onMove(from: string, to: string): void;
 }
+
+export interface BoardTargeting {
+  squares: string[];
+  selected: string[];
+  arrows: [string, string][];
+  onPick(square: string): void;
+  onCancel(): void;
+}
+
+const FILES = 'abcdefgh';
+const RANKS = '12345678';
 
 const toChessgroundDests = (dests: Map<string, string[]>): Dests => new Map([...dests] as [Key, Key[]][]);
 
@@ -81,8 +95,23 @@ export const Board = (props: BoardProps) => {
       orig: square as Key,
       brush: 'yellow',
     }));
+    for (const [orig, dest] of props.targeting?.arrows ?? []) {
+      shapes.push({ orig: orig as Key, dest: dest as Key, brush: 'green' });
+    }
     api.current?.setAutoShapes(shapes);
-  }, [props.highlightSquares]);
+  }, [props.highlightSquares, props.targeting?.arrows]);
+
+  const targeting = props.targeting ?? null;
+  const onCancel = useRef<(() => void) | null>(null);
+  onCancel.current = targeting ? targeting.onCancel : null;
+  useEffect(() => {
+    if (!targeting) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onCancel.current?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [!!targeting]);
 
   useEffect(() => {
     if (!host.current || props.theme.pieceSet !== 'discepoli') return;
@@ -99,5 +128,44 @@ export const Board = (props: BoardProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.fen, props.theme, props.pieceIdentities, props.orientation]);
 
-  return <div class={`board theme-${props.theme.pieceSet}`} ref={host} />;
+  const cells: JSX.Element[] = [];
+  if (targeting) {
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const file = props.orientation === 'white' ? col : 7 - col;
+        const rank = props.orientation === 'white' ? 7 - row : row;
+        const sq = `${FILES[file]}${RANKS[rank]}`;
+        const legal = targeting.squares.includes(sq);
+        const chosen = targeting.selected.includes(sq);
+        cells.push(
+          <div
+            key={sq}
+            data-sq={sq}
+            class={`target-cell ${legal ? 'is-target' : ''} ${chosen ? 'is-chosen' : ''}`}
+            onClick={() => {
+              if (legal) targeting.onPick(sq);
+            }}
+          />,
+        );
+      }
+    }
+  }
+
+  return (
+    <div class="board">
+      <div class={`board-host theme-${props.theme.pieceSet}`} ref={host} />
+      {targeting ? (
+        <div
+          class="target-layer"
+          aria-hidden="true"
+          onContextMenu={(event) => {
+            event.preventDefault();
+            targeting.onCancel();
+          }}
+        >
+          {cells}
+        </div>
+      ) : null}
+    </div>
+  );
 };
