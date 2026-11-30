@@ -19,7 +19,7 @@ import { RateLimiter } from './limits.ts';
 import type { Store } from './store.ts';
 
 /** Estensioni testuali che vale la pena comprimere (i pezzi SVG HD pesano ~150 KB l'uno, ~50 KB compressi). */
-const COMPRESSIBLE = new Set(['.svg', '.js', '.css', '.html', '.json', '.txt']);
+const COMPRESSIBLE = new Set(['.svg', '.js', '.css', '.html', '.json', '.txt', '.wasm']);
 
 export const MAX_GAMES = 5_000;
 const MAX_BODY = 4_096;
@@ -31,6 +31,7 @@ const MIME: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm',
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.jpg': 'image/jpeg',

@@ -2137,6 +2137,31 @@ legend.label {
   cursor: pointer;
 }
 
+/* Partita contro il bot */
+.bot-form {
+  margin-top: 24px;
+}
+
+.bot-thinking {
+  margin-left: 8px;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--brown-deep);
+  animation: bot-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes bot-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-thinking {
+    animation: none;
+  }
+}
+
 /* -------- Codex dei Discepoli -------- */
 .codex-backdrop {
   position: fixed;
