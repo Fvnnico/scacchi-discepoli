@@ -12,10 +12,10 @@ Questo documento riassume in un unico punto l'organizzazione del **team di 9 bot
 | Metrica | Valore |
 | --- | --- |
 | **Branch** | `agy-main` |
-| **Ultimo commit codice (HEAD)** | `f626cda` — feat(p3): controllo asset SVG in CI, eval bar e grafico Stockfish post-partita, backup profilo JSON |
-| **Data snapshot (ancorata a HEAD)** | `2026-11-30T23:00:05Z` |
-| **Commit analizzati** | **76** totali (**51** lavoro, **25** merge) |
-| **Codice sorgente, test e script** | **24.464 LOC** su **141** file |
+| **Ultimo commit codice (HEAD)** | `fda9816` — feat(puzzles): aggiunge 10 nuovi enigmi Round 2 verificati sul motore (totale 26, anche lato Nero) |
+| **Data snapshot (ancorata a HEAD)** | `2026-11-30T23:03:57Z` |
+| **Commit analizzati** | **77** totali (**52** lavoro, **25** merge) |
+| **Codice sorgente, test e script** | **24.584 LOC** su **141** file |
 | **Copertura test statica** | **212** test Vitest (20 file) + **38** test Playwright E2E (17 file) |
 | **Asset SVG pubblici** | **113** SVG (4.69 MB) |
 | **Roadmap miglioramenti** | **23** interventi (P0: 4, P1: 7, P2: 8, P3: 4) |
@@ -48,7 +48,7 @@ flowchart LR
 | **Officina** | Specialista | Sviluppatore Frontend (UX scacchiera e interazioni) | `Claude Sonnet 5` | `src/client/app.tsx`, `src/client/board.tsx`, `src/client/game.tsx` *(+14)* | **6** (6L / 0M) | [Charter](./teams/charters/officina.md) |
 | **Scout** | Specialista | Analista Prodotto e Ricerca | `Claude Opus 5.5` | `teams/improvements.md`, `docs/**`, `src/shared/tutorial.ts` *(+4)* | **2** (2L / 0M) | [Charter](./teams/charters/scout.md) |
 | **Bugfix** | Specialista | QA e Risoluzione Bug | `Claude Sonnet 5.5` | `tests/**`, `e2e/**`, `vitest.config.ts` *(+2)* | **15** (15L / 0M) | [Charter](./teams/charters/bugfix.md) |
-| **Regole** | Specialista | Game Designer e Motore Regole | `Claude Sonnet 5.5` | `src/shared/rules.ts`, `src/shared/classic.ts`, `src/shared/discepoli.ts` *(+13)* | **10** (10L / 0M) | [Charter](./teams/charters/regole.md) |
+| **Regole** | Specialista | Game Designer e Motore Regole | `Claude Sonnet 5.5` | `src/shared/rules.ts`, `src/shared/classic.ts`, `src/shared/discepoli.ts` *(+13)* | **11** (11L / 0M) | [Charter](./teams/charters/regole.md) |
 | **Grafico** | Specialista | Grafico e Illustratore SVG | `Claude Opus 5.5` | `src/client/public/**`, `tools/gen-asset-svg.py`, `tools/gen-asset-round2.py` | **5** (5L / 0M) | [Charter](./teams/charters/grafico.md) |
 | **UI/UX Designer** | Specialista | Designer UI/UX | `Claude Sonnet 5.5` | `src/client/style.css`, `src/client/visualThemes.ts`, `src/client/themePicker.tsx` *(+6)* | **5** (5L / 0M) | [Charter](./teams/charters/ui-ux-designer.md) |
 | **Cantiere** | Specialista | Sviluppatore Full-Stack | `Claude Sonnet 5.5` | `src/server/**`, `src/shared/protocol.ts`, `src/client/net.ts` *(+9)* | **3** (3L / 0M) | [Charter](./teams/charters/cantiere.md) |
@@ -98,14 +98,14 @@ flowchart TB
 | `src/client/` (root) | 35 | 10.969 | Officina / UI/UX / Scintilla |
 | `src/client/bot/` | 6 | 811 | Regole / Cantiere |
 | `src/server/` | 7 | 2.004 | Cantiere |
-| `src/shared/` (root) | 18 | 1.905 | Regole / Cantiere |
+| `src/shared/` (root) | 18 | 2.025 | Regole / Cantiere |
 | `src/shared/abilities/` | 20 | 1.466 | Regole |
 | `src/shared/characters/` | 10 | 111 | Regole |
 | `src/shared/bot/` | 1 | 252 | Regole |
 | `tests/` | 21 | 3.364 | Bugfix |
 | `e2e/` | 18 | 1.349 | Bugfix |
 | `scripts/` & `tools/` | 5 | 2.233 | Cantiere / Grafico |
-| **Totale** | **141** | **24.464** | Team completo |
+| **Totale** | **141** | **24.584** | Team completo |
 <!-- AUTO:MODULES:END -->
 
 ---
@@ -117,12 +117,12 @@ Ogni commit non-schema viene attribuito in modo deterministico su 4 livelli: (1)
 <!-- AUTO:COMMIT_STATS:START -->
 | Bot | Totali | Lavoro | Merge | Quota | Distribuzione | File più toccati |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
-| **MausBot 👑** | 27 | 2 | 25 | 35.5% | `██████████████████` | `README.md`, `.githooks/post-commit` |
-| **Bugfix** | 15 | 15 | 0 | 19.7% | `██████████░░░░░░░░` | `src/client/style.css`, `e2e/discepoli.spec.ts` |
-| **Regole** | 10 | 10 | 0 | 13.2% | `███████░░░░░░░░░░░` | `src/client/game.tsx`, `src/shared/discepoli.ts` |
-| **Officina** | 6 | 6 | 0 | 7.9% | `████░░░░░░░░░░░░░░` | `src/client/game.tsx`, `src/client/style.css` |
-| **Grafico** | 5 | 5 | 0 | 6.6% | `███░░░░░░░░░░░░░░░` | `src/client/public/pieces/discepoli/bB.svg`, `src/client/public/pieces/discepoli/bB2.svg` |
-| **UI/UX Designer** | 5 | 5 | 0 | 6.6% | `███░░░░░░░░░░░░░░░` | `src/client/game.tsx`, `src/client/style.css` |
+| **MausBot 👑** | 27 | 2 | 25 | 35.1% | `██████████████████` | `README.md`, `.githooks/post-commit` |
+| **Bugfix** | 15 | 15 | 0 | 19.5% | `██████████░░░░░░░░` | `src/client/style.css`, `e2e/discepoli.spec.ts` |
+| **Regole** | 11 | 11 | 0 | 14.3% | `███████░░░░░░░░░░░` | `src/client/game.tsx`, `src/shared/discepoli.ts` |
+| **Officina** | 6 | 6 | 0 | 7.8% | `████░░░░░░░░░░░░░░` | `src/client/game.tsx`, `src/client/style.css` |
+| **Grafico** | 5 | 5 | 0 | 6.5% | `███░░░░░░░░░░░░░░░` | `src/client/public/pieces/discepoli/bB.svg`, `src/client/public/pieces/discepoli/bB2.svg` |
+| **UI/UX Designer** | 5 | 5 | 0 | 6.5% | `███░░░░░░░░░░░░░░░` | `src/client/game.tsx`, `src/client/style.css` |
 | **Cantiere** | 3 | 3 | 0 | 3.9% | `██░░░░░░░░░░░░░░░░` | `src/server/http.ts`, `src/server/hub.ts` |
 | **Scintilla** | 3 | 3 | 0 | 3.9% | `██░░░░░░░░░░░░░░░░` | `src/client/emotes.tsx`, `src/client/style.css` |
 | **Scout** | 2 | 2 | 0 | 2.6% | `█░░░░░░░░░░░░░░░░░` | `docs/ux/navigazione-storico.png`, `docs/ux/premove.png` |
@@ -154,6 +154,7 @@ Ogni commit non-schema viene attribuito in modo deterministico su 4 livelli: (1)
 
 | Commit | Data | Bot | Livello | Oggetto |
 | --- | --- | --- | ---: | --- |
+| `fda9816` | 2026-11-30 | **Regole** | T1 | feat(puzzles): aggiunge 10 nuovi enigmi Round 2 verificati sul motore (totale 26, anche lato Nero) |
 | `f626cda` | 2026-11-30 | **Officina** | T1 | feat(p3): controllo asset SVG in CI, eval bar e grafico Stockfish post-partita, backup profilo JSON |
 | `245a634` | 2026-11-30 | **Officina** | T1 | feat(p2): caching ETag/304, payloadKind unico, audio Web Audio + cue, 9 sigilli Round 2 + /codex, PGN/ShareCard e README |
 | `12bf208` | 2026-11-30 | **Cantiere** | T1 | fix(p1): zombie WS/pong timeout, leak voti, regole abilità, timeout Stockfish, animazioni e a11y scacchiera |
@@ -168,7 +169,6 @@ Ogni commit non-schema viene attribuito in modo deterministico su 4 livelli: (1)
 | `a6c5370` | 2026-11-30 | **Officina** | T4 | feat: pagina dedicata /abilita con tutte le 18 abilità, difficoltà d'uso e filtri |
 | `5de04d9` | 2026-11-30 | **Grafico** | T3 | style: aggiunti cursori SVG a tema Scacchi dei Discepoli (puntatore, clic, presa pezzi, mirino abilità) |
 | `e48d6e0` | 2026-11-30 | **Bugfix** | T3 | fix: mostra anche le proprie reazioni emote e rimuove Carte Eco dalla Modalità Caos |
-| `fef5cf8` | 2026-11-30 | **UI/UX Designer** | T3 | style(ux): polish UX/UI completo (tab Enigmi, card Home, bozza 18 compatta + 30s clamp, Profilo, mobile topbar) |
 <!-- AUTO:MILESTONES:END -->
 
 ---
