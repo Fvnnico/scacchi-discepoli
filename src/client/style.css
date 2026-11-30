@@ -2744,8 +2744,6 @@ legend.label {
 .puzzle-side { min-width: 0; max-width: 100%; }
 .puzzle-side { display: flex; flex-direction: column; gap: 14px; }
 .puzzle-prompt { font-size: 1.05rem; font-weight: 700; margin: 0 0 12px; }
-.puzzle-cards { display: flex; flex-direction: column; gap: 10px; }
-.ability-portrait { width: 52px; height: 52px; flex-shrink: 0; object-fit: contain; }
 .puzzle-picker { margin-top: 10px; flex-wrap: wrap; gap: 6px; }
 .puzzle-archive h3 { margin: 0 0 10px; font-size: 0.95rem; }
 .archive-list { display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; }
@@ -3036,24 +3034,7 @@ legend.label {
   line-height: 1.35;
 }
 
-.puzzle-cards .ability-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-}
-.puzzle-cards .ability-name {
-  margin: 0 0 3px;
-  font-weight: 800;
-  font-size: 1rem;
-}
-.puzzle-cards .ability-text {
-  margin: 0;
-  font-size: 0.88rem;
-  line-height: 1.38;
-  opacity: 0.88;
-}
-.puzzle-cards .ability-card.is-active {
+.ability-card.is-active {
   border-color: var(--gold, #d4a63a);
   box-shadow: 0 0 0 2px rgba(212, 166, 58, 0.35);
 }

@@ -14,6 +14,7 @@ import type { Color, Played, Position } from '../shared/variant.ts';
 import { opposite, replay } from '../shared/variant.ts';
 import { getVariant, VARIANTS } from '../shared/variants.ts';
 import { evaluateGameAchievements, unlockAchievements } from './achievements.ts';
+import { AbilityCardView } from './abilityCardView.tsx';
 import { gameUrl, navigate } from './app.tsx';
 import { AudioControl } from './audioControl.tsx';
 import { Board, type BoardTargeting, type Premove } from './board.tsx';
@@ -1434,51 +1435,33 @@ export const GamePage = ({ id }: { id: string }) => {
                       <div class={`hand-fan ${totale >= 4 ? 'is-crowded' : ''}`}>
                         {disponibili.map((aid, idx) => {
                           const copie = conteggi.get(aid) ?? 1;
-                          const modulo = ABILITIES[aid];
-                          const personaggio = CHARACTERS[modulo.characterId];
-                          const nomePersonaggio = personaggio?.nameByColor?.[io] ?? personaggio?.name ?? modulo.characterId;
                           const preview = view.abilityPreview?.[aid];
                           const senzaBersagli = miaMossa && preview === 0;
-                          const stato3 = miaMossa && !senzaBersagli ? 'is-ready' : 'is-waiting';
                           const center = (totale - 1) / 2;
                           const offset = idx - center;
                           const maxAngle = totale <= 3 ? 3.5 : 2.2;
                           const rot = `${(offset * maxAngle).toFixed(2)}deg`;
                           const liftY = `${Math.round(Math.abs(offset) * Math.abs(offset) * 3)}px`;
                           return (
-                            <article
-                              class={`ability-card hand-card ${stato3} ${isEcoAbility(aid) ? 'is-eco' : ''}`}
+                            <AbilityCardView
                               key={aid}
+                              aid={aid}
+                              color={io}
+                              stato={miaMossa && !senzaBersagli ? 'ready' : 'waiting'}
+                              eco={isEcoAbility(aid)}
+                              dupCount={copie}
+                              previewText={
+                                preview !== undefined
+                                  ? preview === 0
+                                    ? 'Nessun bersaglio'
+                                    : `Coinvolge ${preview} ${preview === 1 ? 'pezzo' : 'pezzi'}`
+                                  : undefined
+                              }
+                              buttonLabel={!miaMossa ? 'Attendi' : senzaBersagli ? 'Nessun bersaglio' : 'Attiva'}
+                              buttonDisabled={!miaMossa || senzaBersagli}
+                              onUse={() => avviaAbilita(aid)}
                               style={{ '--fan-rot': rot, '--fan-y': liftY } as Record<string, string>}
-                            >
-                              {isEcoAbility(aid) ? <span class="eco-badge">Eco</span> : null}
-                              {copie > 1 ? <span class="dup-badge">×{copie}</span> : null}
-                              <div class="hand-card-top">
-                                {personaggio ? (
-                                  <div class="ability-card-portrait">
-                                    <img src={characterArtUrl(io, personaggio.role, personaggio.pair)} alt={nomePersonaggio} />
-                                  </div>
-                                ) : null}
-                                <p class="ability-card-name">{nomePersonaggio}</p>
-                                <p class="hand-card-ability">{NOME_ABILITA[aid]}</p>
-                              </div>
-                              <div class="hand-card-body">
-                                {preview !== undefined ? (
-                                  <span class="preview-pill">
-                                    {preview === 0 ? 'Nessun bersaglio' : `Coinvolge ${preview} ${preview === 1 ? 'pezzo' : 'pezzi'}`}
-                                  </span>
-                                ) : null}
-                                <p class="ability-card-desc">{modulo.text}</p>
-                              </div>
-                              <button
-                                class="use-btn"
-                                type="button"
-                                disabled={!miaMossa || senzaBersagli}
-                                onClick={() => avviaAbilita(aid)}
-                              >
-                                {!miaMossa ? 'Attendi' : senzaBersagli ? 'Nessun bersaglio' : 'Attiva'}
-                              </button>
-                            </article>
+                            />
                           );
                         })}
                       </div>

@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { ABILITIES } from '../shared/abilities/index.ts';
 import { banEvasionPaths } from '../shared/abilities/ban-evasion.ts';
-import { CHARACTERS } from '../shared/characters/index.ts';
 import { baseAbilityId, type AbilityId, type AbilityPayload, type Action } from '../shared/discepoli-types.ts';
 import { FILES } from '../shared/geometry.ts';
 import {
@@ -14,6 +12,7 @@ import {
   type Puzzle,
 } from '../shared/puzzles.ts';
 import { getTheme } from '../shared/themes.ts';
+import { AbilityCardView } from './abilityCardView.tsx';
 import { navigate } from './app.tsx';
 import { Board, type BoardTargeting } from './board.tsx';
 import { CodexButton } from './codex.tsx';
@@ -22,7 +21,7 @@ import { getProfile, recordPuzzleSolved, recordStormScore } from './profile.ts';
 import { SoundPlayer } from './sound.ts';
 import { NOME_ABILITA } from './texts.ts';
 import { ThemePicker } from './themePicker.tsx';
-import { characterArtUrl, computeIdentities } from './pieceIdentity.ts';
+import { computeIdentities } from './pieceIdentity.ts';
 
 type TargetKind = 'none' | 'file' | 'square' | 'squares' | 'banEvasion' | 'squarePair';
 
@@ -445,83 +444,79 @@ export const PuzzlesPage = ({ initialMode = 'daily' }: Props) => {
                     {mode === 'storm' ? 'Mossa sbagliata (−10s)! Riprova.' : 'Non è la soluzione giusta, riprova!'}
                   </div>
                 ) : null}
+              </div>
 
-                <div class="puzzle-cards">
+              <section class="card abilities hand-dock" aria-label="Carte disponibili per l'enigma">
+                <div class="hand-fan">
                   {currentPuzzle.hand.map((aid) => {
-                    const mod = ABILITIES[aid];
-                    const char = CHARACTERS[mod.characterId];
                     const base = baseAbilityId(aid);
                     const isActive = activeAbility === aid;
                     return (
-                      <article class={`ability-card ${isActive ? 'is-active' : ''}`} key={aid}>
-                        <div class="hand-card-top">
-                          {char ? <img class="ability-portrait" src={characterArtUrl('white', char.role, char.pair)} alt="" width="52" height="52" /> : null}
-                          <div>
-                            <p class="ability-name">{NOME_ABILITA[aid]}</p>
-                            <p class="ability-text">{mod.text}</p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          class="primary"
-                          disabled={status === 'solved'}
-                          data-ability={base}
-                          onClick={() => startAbility(aid)}
-                        >
-                          {isActive ? 'Scegli sulla scacchiera…' : `Usa ${NOME_ABILITA[aid]}`}
-                        </button>
-                      </article>
+                      <AbilityCardView
+                        key={aid}
+                        aid={aid}
+                        color={currentPuzzle.color}
+                        stato={isActive ? 'active' : 'waiting'}
+                        buttonLabel={isActive ? 'Scegli sulla scacchiera…' : `Usa ${NOME_ABILITA[aid]}`}
+                        buttonDisabled={status === 'solved'}
+                        onUse={() => startAbility(aid)}
+                        testId={`puzzle-card-${base}`}
+                      />
                     );
                   })}
                 </div>
+              </section>
 
-                {activeFileMode ? (
-                  <div class="row puzzle-picker">
-                    <span class="hint">Scegli la colonna:</span>
-                    {FILES.map((file) => (
+              {activeFileMode || (activeAbility && KIND_OF[activeAbility] === 'squares') || mode === 'daily' ? (
+                <div class="card">
+                  {activeFileMode ? (
+                    <div class="row puzzle-picker">
+                      <span class="hint">Scegli la colonna:</span>
+                      {FILES.map((file) => (
+                        <button
+                          type="button"
+                          key={file}
+                          class="chip"
+                          onClick={() => attemptAction({ kind: 'ability', id: activeAbility, payload: { type: 'file', file } })}
+                        >
+                          {file.toUpperCase()}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {activeAbility && KIND_OF[activeAbility] === 'squares' ? (
+                    <div class="row puzzle-picker">
                       <button
                         type="button"
-                        key={file}
-                        class="chip"
-                        onClick={() => attemptAction({ kind: 'ability', id: activeAbility, payload: { type: 'file', file } })}
+                        class="primary"
+                        disabled={pickedMulti.length === 0}
+                        onClick={() =>
+                          attemptAction({ kind: 'ability', id: activeAbility, payload: { type: 'squares', squares: pickedMulti } })
+                        }
                       >
-                        {file.toUpperCase()}
+                        Conferma ({pickedMulti.length})
                       </button>
-                    ))}
-                  </div>
-                ) : null}
+                      <button type="button" class="ghost-button" onClick={resetTargeting}>
+                        Annulla
+                      </button>
+                    </div>
+                  ) : null}
 
-                {activeAbility && KIND_OF[activeAbility] === 'squares' ? (
-                  <div class="row puzzle-picker">
-                    <button
-                      type="button"
-                      class="primary"
-                      disabled={pickedMulti.length === 0}
-                      onClick={() =>
-                        attemptAction({ kind: 'ability', id: activeAbility, payload: { type: 'squares', squares: pickedMulti } })
-                      }
-                    >
-                      Conferma ({pickedMulti.length})
-                    </button>
-                    <button type="button" class="ghost-button" onClick={resetTargeting}>
-                      Annulla
-                    </button>
-                  </div>
-                ) : null}
+                  {mode === 'daily' ? (
+                    <div class="row" style="margin-top:12px">
+                      <button type="button" class="ghost-button" onClick={() => setShowHint((h) => !h)}>
+                        {showHint ? 'Nascondi indizio' : 'Indizio'}
+                      </button>
+                      <button type="button" class="ghost-button" onClick={() => loadPuzzle(currentPuzzle)}>
+                        Riprova
+                      </button>
+                    </div>
+                  ) : null}
 
-                {mode === 'daily' ? (
-                  <div class="row" style="margin-top:12px">
-                    <button type="button" class="ghost-button" onClick={() => setShowHint((h) => !h)}>
-                      {showHint ? 'Nascondi indizio' : 'Indizio'}
-                    </button>
-                    <button type="button" class="ghost-button" onClick={() => loadPuzzle(currentPuzzle)}>
-                      Riprova
-                    </button>
-                  </div>
-                ) : null}
-
-                {showHint && mode === 'daily' ? <p class="hint" style="margin-top:8px">{currentPuzzle.hint}</p> : null}
-              </div>
+                  {showHint && mode === 'daily' ? <p class="hint" style="margin-top:8px">{currentPuzzle.hint}</p> : null}
+                </div>
+              ) : null}
 
               {mode === 'daily' ? (
                 <div class="card puzzle-archive">
