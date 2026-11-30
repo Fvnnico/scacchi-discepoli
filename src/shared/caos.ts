@@ -31,7 +31,6 @@ export const CHAOS_MODIFIERS: readonly ChaosInfo[] = [
   { id: 'santuario-zen', name: 'Santuario ZEN', text: 'Gli angoli ZEN (a1/h8) sono evidenziati: chi vi muove un pezzo pesca una carta.' },
   { id: 'primo-sangue', name: 'Primo sangue', text: 'La prima cattura di ciascun giocatore fa pescare una carta.' },
   { id: 'pioggia-di-carte', name: 'Pioggia di carte', text: 'Dopo la 10ª, 20ª, 30ª... mossa di ciascun giocatore, quel giocatore pesca una carta.' },
-  { id: 'carte-eco', name: 'Fantasmi (Carte Eco)', text: 'Quando un tuo pezzo con abilità viene catturato, ricevi una volta sola la sua carta Eco (versione indebolita).' },
 ];
 
 const ECO_BY_ROLE: Partial<Record<Role, readonly EcoAbilityId[]>> = {
@@ -56,7 +55,8 @@ export const CHAOS_IDS: readonly ChaosId[] = CHAOS_MODIFIERS.map((m) => m.id);
 
 export const isChaosId = (value: unknown): value is ChaosId => typeof value === 'string' && (CHAOS_IDS as readonly string[]).includes(value);
 
-export const chaosInfo = (id: ChaosId): ChaosInfo => CHAOS_MODIFIERS.find((m) => m.id === id)!;
+export const chaosInfo = (id: ChaosId): ChaosInfo =>
+  CHAOS_MODIFIERS.find((m) => m.id === id) ?? { id, name: id, text: '' };
 
 /** Estrae un modificatore a caso con il generatore dato (iniettabile per i test). */
 export const pickChaosModifier = (rng: () => number = Math.random): ChaosId =>

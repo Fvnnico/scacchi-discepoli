@@ -373,6 +373,7 @@ export const GamePage = ({ id }: { id: string }) => {
   const [reducedMotion, setReducedMotion] = useState(() => getReducedMotion());
   const [emotesMuted, setEmotesMuted] = useState(() => getEmotesMuted());
   const [incomingEmote, setIncomingEmote] = useState<{ id: EmoteId; from: Color | 'spectator'; at: number } | null>(null);
+  const [myEmote, setMyEmote] = useState<{ id: EmoteId; at: number } | null>(null);
   const [reviewIndex, setReviewIndex] = useState<number | null>(null);
   const [premove, setPremove] = useState<Premove | null>(null);
   const [cancelPremoveToken, setCancelPremoveToken] = useState(0);
@@ -662,6 +663,12 @@ export const GamePage = ({ id }: { id: string }) => {
     const timer = window.setTimeout(() => setIncomingEmote(null), 2_400);
     return () => window.clearTimeout(timer);
   }, [incomingEmote]);
+
+  useEffect(() => {
+    if (!myEmote) return;
+    const timer = window.setTimeout(() => setMyEmote(null), 2_400);
+    return () => window.clearTimeout(timer);
+  }, [myEmote]);
 
   // I banner sopra la scacchiera (toast, errore, stato connessione) la spostano in verticale senza
   // ridimensionarla: chessground mette in cache la sua posizione e la aggiorna solo su resize/scroll,
@@ -1065,6 +1072,12 @@ export const GamePage = ({ id }: { id: string }) => {
             }
             pensa={contro_bot && botPensa && view.you !== orientamento}
           />
+          {myEmote ? (
+            <div class="emote-bubble is-mine" data-testid="my-emote-bubble" aria-live="polite">
+              <EmoteIcon id={myEmote.id} />
+              <span>{EMOTE_META[myEmote.id].label}</span>
+            </div>
+          ) : null}
         </section>
 
         <aside class="side">
@@ -1312,7 +1325,14 @@ export const GamePage = ({ id }: { id: string }) => {
                       : 'Silenzia le reazioni'}
                 </button>
               </div>
-              <EmotePicker cooldownMs={EMOTE_COOLDOWN_MS} onSend={(emoteId) => invia({ t: 'emote', id: emoteId })} />
+              <EmotePicker
+                cooldownMs={EMOTE_COOLDOWN_MS}
+                onSend={(emoteId) => {
+                  invia({ t: 'emote', id: emoteId });
+                  sound.current.play(EMOTE_POP);
+                  setMyEmote({ id: emoteId, at: Date.now() });
+                }}
+              />
             </div>
           ) : null}
 

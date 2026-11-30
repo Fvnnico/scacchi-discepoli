@@ -119,12 +119,8 @@ describe('Bozza Arena "Il Pozzo" e Carte Eco', () => {
     expect(v1.draft?.available).toHaveLength(3);
   });
 
-  it('Carte Eco: modificatore Caos registrato e Al patibolo Eco esegue un pedone ortogonale', () => {
-    expect(CHAOS_IDS).toContain('carte-eco');
-    const pos = withHand('4k3/8/8/3Rp3/8/8/8/4K3 w - - 0 1', ['al-patibolo-eco']);
-    expect(pos.abilityTargets!('al-patibolo-eco')).toEqual(['e5']);
-    const played = pos.playAction!({ kind: 'ability', id: 'al-patibolo-eco', payload: { type: 'square', square: 'e5' } });
-    expect(played).not.toBeNull();
-    expect(played!.position.extra?.capturedOwn.black).toEqual(['pawn']);
+  it('Carte Eco non è più nel pool attivo della Modalità Caos', () => {
+    expect(CHAOS_IDS).not.toContain('carte-eco');
+    expect(CHAOS_IDS).toHaveLength(7);
   });
 });

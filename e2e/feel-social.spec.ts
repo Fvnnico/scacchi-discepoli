@@ -23,9 +23,13 @@ test('emote tra due client con icone SVG, cooldown e silenzia avversario', async
   );
   expect(loadedAll).toBe(true);
 
-  // Anna invia "Scacco!" e Bruno la riceve nella bolla con l'icona SVG.
+  // Anna invia "Scacco!" e la vede sia lei stessa (in basso) sia Bruno (in alto).
   const btnScacco = paginaAnna.getByRole('button', { name: 'Scacco!' });
   await btnScacco.click();
+
+  const bubbleAnna = paginaAnna.getByTestId('my-emote-bubble');
+  await expect(bubbleAnna).toBeVisible();
+  await expect(bubbleAnna).toContainText('Scacco!');
 
   // Cooldown attivo subito dopo l'invio su Anna.
   await expect(btnScacco).toBeDisabled();

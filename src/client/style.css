@@ -2402,6 +2402,13 @@ legend.label {
   height: 20px;
 }
 
+.emote-bubble.is-mine {
+  top: auto;
+  bottom: 8px;
+  right: 8px;
+  border-color: var(--gold, #d4a63a);
+}
+
 @keyframes emote-pop {
   0% {
     opacity: 0;
