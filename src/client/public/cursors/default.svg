@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="blade-light" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff4cc"/>
+      <stop offset="55%" stop-color="#e2b54d"/>
+      <stop offset="100%" stop-color="#9e6d1d"/>
+    </linearGradient>
+    <linearGradient id="blade-dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c9932e"/>
+      <stop offset="100%" stop-color="#6b4410"/>
+    </linearGradient>
+  </defs>
+  <!-- Ombra netta senza filter -->
+  <path d="M3.5 3.5 L12.5 27.5 L16.2 19.2 L24.5 15.5 Z" fill="#0d0704" opacity="0.35" transform="translate(1.2 1.6)"/>
+  <!-- Metà superiore lama -->
+  <path d="M2.5 2.5 L23.5 14.5 L14.8 14.8 Z" fill="url(#blade-light)"/>
+  <!-- Metà inferiore lama -->
+  <path d="M2.5 2.5 L14.8 14.8 L11.5 26.5 Z" fill="url(#blade-dark)"/>
+  <!-- Bordo scuro nitido -->
+  <path d="M2.5 2.5 L11.5 26.5 L15.2 18.2 L23.5 14.5 Z" fill="none" stroke="#120a06" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Costola centrale dorata -->
+  <path d="M3.5 3.5 L14.8 14.8" stroke="#fff8de" stroke-width="1.2" stroke-linecap="round"/>
+  <!-- Gemma cremisi imperiale -->
+  <polygon points="12.2,11.6 15.2,13.6 14.2,16.8 11.0,15.0" fill="#c9312b" stroke="#120a06" stroke-width="1"/>
+  <circle cx="12.6" cy="13.4" r="0.9" fill="#ffaba6"/>
+</svg>

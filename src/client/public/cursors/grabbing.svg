@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="fist-ivory" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7ecd4"/>
+      <stop offset="100%" stop-color="#cdb78f"/>
+    </linearGradient>
+    <linearGradient id="fist-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8dc88"/>
+      <stop offset="100%" stop-color="#9e6a19"/>
+    </linearGradient>
+  </defs>
+  <!-- Guanto d'arme chiuso (trascinamento pezzo) -->
+  <path d="M9.5 13.5 C9.5 11.4 11.2 10.5 12.8 11.4 C13.2 10.1 15.2 9.8 16.3 11 C17.1 9.9 19.2 10.1 19.7 11.5 C21.2 10.9 22.8 11.9 22.8 13.8 V18.5 C22.8 21.8 20.5 24 17.2 24 H13.4 C10.4 24 8.5 21.6 8.2 18.6 L7.8 15.8 C7.7 14.3 8.4 13.5 9.5 13.5 Z" fill="url(#fist-ivory)" stroke="#120a06" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Pieghe dita chiuse -->
+  <path d="M12.6 11.8 V15.4 M16.1 11.4 V15.4 M19.5 11.8 V15.4" stroke="#6d5336" stroke-width="1.2" stroke-linecap="round"/>
+  <!-- Pollice chiuso davanti -->
+  <path d="M9.4 16.4 H15.2 C16.3 16.4 16.8 17.8 15.8 18.6 H11.2" fill="none" stroke="#120a06" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Polsino imperiale dorato -->
+  <rect x="10" y="23.5" width="11.5" height="4.5" rx="1.4" fill="url(#fist-gold)" stroke="#120a06" stroke-width="1.6"/>
+  <circle cx="15.8" cy="25.7" r="1.4" fill="#e63946" stroke="#120a06" stroke-width="0.7"/>
+</svg>

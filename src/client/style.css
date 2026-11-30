@@ -3103,3 +3103,85 @@ legend.label {
     font-size: 0.84rem;
   }
 }
+
+/* -------- Cursori a tema Scacchi dei Discepoli (desktop / mouse) -------- */
+@media (hover: hover) and (pointer: fine) {
+  :root {
+    --cursor-default: url('/cursors/default.svg') 2 2, auto;
+    --cursor-pointer: url('/cursors/pointer.svg') 4 2, pointer;
+    --cursor-grab: url('/cursors/grab.svg') 15 15, grab;
+    --cursor-grabbing: url('/cursors/grabbing.svg') 15 15, grabbing;
+    --cursor-target: url('/cursors/target.svg') 16 16, crosshair;
+  }
+
+  html,
+  body,
+  .chip.is-unbeaten {
+    cursor: var(--cursor-default);
+  }
+
+  a,
+  button,
+  select,
+  summary,
+  label,
+  [role='button'],
+  .primary,
+  .secondary,
+  .ghost,
+  .danger,
+  .chip,
+  .mode-card,
+  .play-tab,
+  .ability-card,
+  .draft-card,
+  .draft-btn,
+  .draft-pick,
+  .emote-btn,
+  .theme-chip,
+  .theme-btn,
+  .promo-choice,
+  .move-item,
+  .lobby-item,
+  .codex-tab,
+  .daily-card,
+  .home-card {
+    cursor: var(--cursor-pointer);
+  }
+
+  input[type='text'],
+  input[type='search'],
+  input[type='email'],
+  input[type='password'],
+  input[type='url'],
+  textarea {
+    cursor: text;
+  }
+
+  button:disabled,
+  [disabled],
+  .is-disabled,
+  .ability-card:disabled,
+  .ability-card.is-used {
+    cursor: not-allowed;
+  }
+
+  .cg-wrap.manipulable cg-board piece {
+    cursor: var(--cursor-grab);
+  }
+
+  .cg-wrap.manipulable cg-board piece.dragging,
+  .cg-wrap.manipulable cg-board:active,
+  .cg-wrap.manipulable cg-board:active piece {
+    cursor: var(--cursor-grabbing);
+  }
+
+  .cg-wrap square.move-dest {
+    cursor: var(--cursor-pointer);
+  }
+
+  .target-layer,
+  .target-cell.is-target {
+    cursor: var(--cursor-target);
+  }
+}
