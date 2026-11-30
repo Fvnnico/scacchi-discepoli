@@ -199,19 +199,14 @@ export const AbilitiesPage = () => {
   }, [items, diffFilter, roleFilter, query]);
 
   return (
-    <div class="shell">
+    <div class="page">
       <header class="topbar">
-        <a
-          class="brand"
-          href="/"
-          onClick={(event) => {
-            event.preventDefault();
-            navigate('/');
-          }}
-        >
-          <img class="brand-mark" src="/brand-king.svg" alt="" width="28" height="28" />
-          <span class="brand-name">Scacchi dei Discepoli</span>
-        </a>
+        <button class="ghost" type="button" onClick={() => navigate('/')}>
+          ← Home
+        </button>
+        <span class="wordmark">
+          Scacchi dei <span class="accent">Discepoli</span>
+        </span>
         <div class="topbar-actions">
           <ThemePicker />
           <CodexButton />
