@@ -7,27 +7,15 @@ interface IconProps {
   class?: string;
 }
 
-/** Icona SVG se esiste, altrimenti l'emoji di scorta: Grafico sta ancora disegnando /emotes/*.svg. */
-export const EmoteIcon = ({ id, class: className }: IconProps) => {
-  const [failed, setFailed] = useState(false);
-  const meta = EMOTE_META[id];
-  if (failed) {
-    return (
-      <span class={`emote-emoji ${className ?? ''}`} aria-hidden="true">
-        {meta.emoji}
-      </span>
-    );
-  }
-  return (
-    <img
-      class={`emote-icon ${className ?? ''}`}
-      src={emoteIconUrl(id)}
-      alt=""
-      aria-hidden="true"
-      onError={() => setFailed(true)}
-    />
-  );
-};
+/** Icona SVG della reazione rapida da /emotes/<id>.svg. */
+export const EmoteIcon = ({ id, class: className }: IconProps) => (
+  <img
+    class={`emote-icon ${className ?? ''}`.trim()}
+    src={emoteIconUrl(id)}
+    alt=""
+    aria-hidden="true"
+  />
+);
 
 interface PickerProps {
   onSend: (id: EmoteId) => void;

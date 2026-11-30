@@ -2193,13 +2193,9 @@ legend.label {
 }
 
 .emote-icon {
-  width: 22px;
-  height: 22px;
-}
-
-.emote-emoji {
-  font-size: 1.2rem;
-  line-height: 1;
+  width: 24px;
+  height: 24px;
+  display: block;
 }
 
 .emote-bubble {
