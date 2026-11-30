@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="hg-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff4cc"/>
+      <stop offset="100%" stop-color="#9e6d1d"/>
+    </linearGradient>
+  </defs>
+  <!-- Ombra netta senza filter -->
+  <path d="M9.2 4.6 H22.8 V9.4 L17.6 16 L22.8 22.6 V27.4 H9.2 V22.6 L14.4 16 L9.2 9.4 Z" fill="#0d0704" opacity="0.3" transform="translate(1 1.2)"/>
+  <!-- Clessidra imperiale -->
+  <path d="M8.8 4.4 H23.2 V9.6 L17.6 16 L23.2 22.4 V27.6 H8.8 V22.4 L14.4 16 L8.8 9.6 Z" fill="url(#hg-gold)" stroke="#120a06" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="7.6" y="3" width="16.8" height="2.6" rx="1" fill="#f0c250" stroke="#120a06" stroke-width="1.4"/>
+  <rect x="7.6" y="26.4" width="16.8" height="2.6" rx="1" fill="#f0c250" stroke="#120a06" stroke-width="1.4"/>
+  <!-- Sabbia cremisi -->
+  <path d="M11.4 7.4 H20.6 L16 13 Z" fill="#e63946"/>
+  <path d="M16 17.4 L20.2 24.6 H11.8 Z" fill="#e63946"/>
+  <path d="M16 13 L16 17.4" stroke="#e63946" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

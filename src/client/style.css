@@ -279,7 +279,7 @@ input {
   font-size: 15px;
   font-weight: 700;
   line-height: 1;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   box-shadow: 0 2px 0 var(--ink);
   transition: transform 100ms ease;
 }
@@ -442,7 +442,7 @@ legend.label {
   background: transparent;
   color: var(--brown-deep);
   font-weight: 600;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   transition: background 140ms ease, color 140ms ease;
 }
 
@@ -466,7 +466,7 @@ legend.label {
   border-radius: 999px;
   background: var(--cream-2);
   color: var(--brown-deep);
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   transition: background 140ms ease, color 140ms ease;
 }
 
@@ -489,7 +489,7 @@ legend.label {
   border-radius: 12px;
   background: var(--cream-2);
   color: var(--brown-deep);
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 
 .mode.is-on {
@@ -504,7 +504,7 @@ legend.label {
 .mode:disabled {
   border-style: dashed;
   opacity: 0.5;
-  cursor: not-allowed;
+  cursor: var(--cursor-not-allowed, not-allowed);
 }
 
 .mode-name {
@@ -527,7 +527,7 @@ legend.label {
   border: 2.5px solid var(--ink);
   border-radius: 14px;
   padding: 13px 20px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -539,7 +539,7 @@ legend.label {
 
 .btn:disabled {
   opacity: 0.5;
-  cursor: not-allowed;
+  cursor: var(--cursor-not-allowed, not-allowed);
 }
 
 .primary {
@@ -558,7 +558,7 @@ legend.label {
 
 .primary:disabled {
   opacity: 0.6;
-  cursor: progress;
+  cursor: var(--cursor-progress, progress);
 }
 
 .btn-primary {
@@ -603,7 +603,7 @@ legend.label {
   color: var(--brown-deep);
   font-weight: 600;
   text-decoration: none;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   box-shadow: 0 3px 0 rgba(18, 10, 6, 0.3);
   transition: filter 140ms ease;
 }
@@ -614,7 +614,7 @@ legend.label {
 
 .ghost-button:disabled {
   opacity: 0.55;
-  cursor: not-allowed;
+  cursor: var(--cursor-not-allowed, not-allowed);
 }
 
 .ghost-button.is-danger {
@@ -668,7 +668,7 @@ legend.label {
   padding: 8px 12px;
   border: 2px solid var(--ink);
   border-radius: 10px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   transition: filter 140ms ease;
 }
 
@@ -756,7 +756,7 @@ legend.label {
   color: var(--brass);
   font-weight: 800;
   text-decoration: underline;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   font-size: inherit;
   font-family: inherit;
 }
@@ -802,12 +802,12 @@ legend.label {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   grid-template-rows: repeat(8, 1fr);
-  cursor: crosshair;
+  cursor: var(--cursor-target, crosshair);
   background: rgba(0, 0, 0, 0.12);
 }
 
 .target-cell.is-target {
-  cursor: pointer;
+  cursor: var(--cursor-target, pointer);
   background: radial-gradient(circle, var(--dot-core) 0% 22%, var(--dot-ring) 23% 30%, transparent 31%);
   box-shadow: inset 0 0 0 3px var(--brass);
   animation: target-pulse 1.1s ease-in-out infinite;
@@ -1034,7 +1034,7 @@ legend.label {
   border: 2px solid var(--ink);
   border-radius: 12px;
   background: var(--cream);
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   transition: transform 120ms ease;
 }
 
@@ -1055,7 +1055,7 @@ legend.label {
   border: 0;
   background: transparent;
   color: var(--cream-2);
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   font-size: 0.85rem;
   text-decoration: underline;
 }
@@ -1203,7 +1203,7 @@ legend.label {
   font-variant-numeric: tabular-nums;
   padding: 1px 5px;
   border-radius: 5px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 
 .move-san:hover {
@@ -1409,7 +1409,7 @@ legend.label {
   padding: 7px 10px;
   border: 2.5px solid var(--ink);
   border-radius: 10px;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   background: var(--red);
   color: var(--cream-2);
   box-shadow: 0 3px 0 var(--red-deep);
@@ -1419,7 +1419,7 @@ legend.label {
   background: var(--cream);
   color: var(--brown-deep);
   box-shadow: 0 3px 0 rgba(18, 10, 6, 0.3);
-  cursor: not-allowed;
+  cursor: var(--cursor-not-allowed, not-allowed);
   opacity: 0.8;
 }
 
@@ -1949,7 +1949,7 @@ legend.label {
   font-size: 13.5px;
   background: var(--brown);
   color: rgba(236, 224, 200, 0.7);
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 
 .tab.is-on {
@@ -2185,7 +2185,7 @@ legend.label {
   background: var(--cream-2);
   color: var(--ink);
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   transition: transform 100ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
 
@@ -2529,7 +2529,7 @@ legend.label {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 
 /* Partita contro il bot */
@@ -2758,7 +2758,7 @@ legend.label {
   border: 1px solid rgba(128, 128, 128, 0.25);
   background: transparent;
   color: inherit;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   font: inherit;
   font-size: 0.88rem;
   text-align: left;
@@ -2925,7 +2925,7 @@ legend.label {
   align-items: center;
   gap: 8px;
   font-size: 0.86rem;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 
 .eco-badge {
@@ -2992,7 +2992,7 @@ legend.label {
   font: inherit;
   font-weight: 700;
   font-size: 0.92rem;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
   transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 .play-tab:hover { background: rgba(255, 255, 255, 0.08); }
@@ -3061,7 +3061,7 @@ legend.label {
 .chip.is-unbeaten {
   opacity: 0.55;
   border-style: dashed;
-  cursor: default;
+  cursor: var(--cursor-default, default);
 }
 .empty-stat-box {
   display: flex;
@@ -3112,6 +3112,9 @@ legend.label {
     --cursor-grab: url('/cursors/grab.svg') 15 15, grab;
     --cursor-grabbing: url('/cursors/grabbing.svg') 15 15, grabbing;
     --cursor-target: url('/cursors/target.svg') 16 16, crosshair;
+    --cursor-text: url('/cursors/text.svg') 11 15, text;
+    --cursor-not-allowed: url('/cursors/not-allowed.svg') 16 16, not-allowed;
+    --cursor-progress: url('/cursors/progress.svg') 16 16, progress;
   }
 
   html,
@@ -3149,13 +3152,18 @@ legend.label {
     cursor: var(--cursor-pointer);
   }
 
-  input[type='text'],
-  input[type='search'],
-  input[type='email'],
-  input[type='password'],
-  input[type='url'],
+  input,
   textarea {
-    cursor: text;
+    cursor: var(--cursor-text);
+  }
+
+  input[type='checkbox'],
+  input[type='radio'],
+  input[type='range'],
+  input[type='button'],
+  input[type='submit'],
+  input[type='file'] {
+    cursor: var(--cursor-pointer);
   }
 
   button:disabled,
@@ -3163,7 +3171,11 @@ legend.label {
   .is-disabled,
   .ability-card:disabled,
   .ability-card.is-used {
-    cursor: not-allowed;
+    cursor: var(--cursor-not-allowed);
+  }
+
+  .cg-wrap.manipulable cg-board {
+    cursor: var(--cursor-pointer);
   }
 
   .cg-wrap.manipulable cg-board piece {
