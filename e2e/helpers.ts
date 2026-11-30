@@ -7,7 +7,14 @@ const FILES = 'abcdefgh';
 const RANKS = '12345678';
 
 export const boardCenter = async (page: Page, key: string, orientation: Orientation) => {
-  const box = await page.locator('cg-board').boundingBox();
+  // boundingBox() può tornare null per una frazione di secondo durante un re-render
+  // della scacchiera (es. subito dopo un click che aggiorna lo stato premove): ritenta
+  // brevemente invece di fallire subito.
+  let box = await page.locator('cg-board').boundingBox();
+  for (let tentativo = 0; !box && tentativo < 10; tentativo++) {
+    await page.waitForTimeout(50);
+    box = await page.locator('cg-board').boundingBox();
+  }
   if (!box) throw new Error('Scacchiera non trovata');
   const file = FILES.indexOf(key[0]!);
   const rank = RANKS.indexOf(key[1]!);

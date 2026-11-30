@@ -13,13 +13,14 @@ import { opposite, replay } from '../shared/variant.ts';
 import { getVariant, VARIANTS } from '../shared/variants.ts';
 import { gameUrl, navigate } from './app.tsx';
 import { CodexButton } from './codex.tsx';
-import { Board, type BoardTargeting } from './board.tsx';
+import { Board, type BoardTargeting, type Premove } from './board.tsx';
 import { bot } from './bot/manager.ts';
+import { capturedTrophies, materialValue, pieceIconUrl, ROLE_DISPLAY_ORDER } from './material.ts';
 import { GameSocket, type ConnectionStatus } from './net.ts';
 import { characterArtUrl, computeIdentities, pieceArtUrl, squaresChanged } from './pieceIdentity.ts';
 import { SoundPlayer } from './sound.ts';
 import { getBotConfig, getName, getToken, saveName, saveToken } from './storage.ts';
-import { ERRORI, formatClock, NOME_ABILITA, nomeColore, risultato, tempoLabel } from './texts.ts';
+import { ERRORI, formatClock, NOME_ABILITA, NOME_RUOLO, nomeColore, risultato, tempoLabel } from './texts.ts';
 import { ThemePicker } from './themePicker.tsx';
 
 /** Forma del bersaglio richiesto da ciascuna abilità, solo per decidere quale selettore mostrare nel pannello. */
@@ -74,14 +75,20 @@ interface RigheProps {
   cloccando: number | null;
   attivo: boolean;
   sotto: boolean;
+  theme: Theme;
+  trofei: Role[];
+  vantaggio: number | null;
   /** Vero se questo è il bot e sta calcolando la mossa. */
   pensa?: boolean;
 }
 
-const PlayerRow = ({ view, color, cloccando, attivo, sotto, pensa }: RigheProps) => {
+const PlayerRow = ({ view, color, cloccando, attivo, sotto, theme, trofei, vantaggio, pensa }: RigheProps) => {
   const seat = view.seats[color];
   const abilita = view.extra?.abilities[color];
   const mostraCarteCoperte = view.status === 'playing' && abilita && view.you !== color;
+  const trofeiOrdinati = [...trofei].sort(
+    (a, b) => ROLE_DISPLAY_ORDER.indexOf(a) - ROLE_DISPLAY_ORDER.indexOf(b),
+  );
   return (
     <div class={`player ${attivo ? 'is-active' : ''}`}>
       <div class="player-who">
@@ -114,6 +121,19 @@ const PlayerRow = ({ view, color, cloccando, attivo, sotto, pensa }: RigheProps)
           {formatClock(cloccando)}
         </div>
       )}
+      {trofeiOrdinati.length > 0 || vantaggio !== null ? (
+        <div class="player-trophies" aria-label={`Pezzi catturati da ${seat?.name ?? nomeColore(color)}`}>
+          {trofeiOrdinati.map((role, idx) => (
+            <img
+              key={idx}
+              class="trophy-icon"
+              src={pieceIconUrl(theme, opposite(color), role)}
+              alt={NOME_RUOLO[role] ?? role}
+            />
+          ))}
+          {vantaggio !== null ? <span class="advantage-pill">+{vantaggio}</span> : null}
+        </div>
+      ) : null}
     </div>
   );
 };
@@ -289,6 +309,9 @@ export const GamePage = ({ id }: { id: string }) => {
   const [abilitySquares, setAbilitySquares] = useState<string[]>([]);
   const [banOrigin, setBanOrigin] = useState<string | null>(null);
   const [banMid, setBanMid] = useState<string | null>(null);
+  const [reviewIndex, setReviewIndex] = useState<number | null>(null);
+  const [premove, setPremove] = useState<Premove | null>(null);
+  const [cancelPremoveToken, setCancelPremoveToken] = useState(0);
   const [botPensa, setBotPensa] = useState(bot.isThinking());
   const socket = useRef<GameSocket | null>(null);
   const sound = useRef(new SoundPlayer());
@@ -307,6 +330,8 @@ export const GamePage = ({ id }: { id: string }) => {
   useEffect(() => {
     seenMoves.current = null;
     seenDraws.current = null;
+    setReviewIndex(null);
+    setPremove(null);
     const connection = new GameSocket(id, getToken(id), {
       onState: (next) => {
         setView(next);
@@ -362,20 +387,33 @@ export const GamePage = ({ id }: { id: string }) => {
 
   const position: Position | null = gioco?.position ?? null;
   const ultima: Played | null = gioco && gioco.plays.length > 0 ? gioco.plays[gioco.plays.length - 1]! : null;
+
+  const liveIndex = gioco ? gioco.positions.length - 1 : 0;
+  const viewIndex = reviewIndex !== null ? Math.max(0, Math.min(reviewIndex, liveIndex)) : liveIndex;
+  const reviewing = viewIndex < liveIndex;
+  const displayPosition: Position | null = gioco?.positions[viewIndex] ?? null;
+  const displayPlay: Played | null = gioco && viewIndex > 0 ? gioco.plays[viewIndex - 1] ?? null : null;
+
   const pieceIdentities = useMemo(
-    () => (gioco ? computeIdentities(gioco.positions.map((p) => p.fen)) : new Map()),
-    [gioco],
+    () => (gioco ? computeIdentities(gioco.positions.slice(0, viewIndex + 1).map((p) => p.fen)) : new Map()),
+    [gioco, viewIndex],
   );
+
+  const trofei = useMemo(
+    () => (gioco ? capturedTrophies(gioco.positions, gioco.plays, viewIndex) : { white: [], black: [] }),
+    [gioco, viewIndex],
+  );
+  const vantaggioMateriale = materialValue(trofei.white) - materialValue(trofei.black);
 
   const ultimaEtichetta = view ? view.labels?.[view.moves.length - 1] ?? null : null;
   const highlightSquares = useMemo(() => {
-    if (!gioco || !ultimaEtichetta) return [];
+    if (!gioco || !ultimaEtichetta || reviewing) return [];
     const count = gioco.positions.length - 1;
     const before = gioco.positions[count - 1]?.fen;
     const after = gioco.positions[count]?.fen;
     if (!before || !after) return [];
     return squaresChanged(before, after);
-  }, [gioco, ultimaEtichetta]);
+  }, [gioco, ultimaEtichetta, reviewing]);
 
   useEffect(() => {
     setAbilityId(null);
@@ -386,10 +424,50 @@ export const GamePage = ({ id }: { id: string }) => {
     setBanMid(null);
   }, [view?.moves.length]);
 
+  useEffect(() => {
+    if (!reviewing) return;
+    setAbilityId(null);
+    setAbilityFirst(null);
+    setAbilityRole(null);
+    setAbilitySquares([]);
+    setBanOrigin(null);
+    setBanMid(null);
+  }, [reviewing]);
+
   const io = view?.you ?? null;
   const avversario = io ? opposite(io) : null;
   const orientamento: Color = flipped ? opposite(io ?? 'white') : (io ?? 'white');
   const inCorso = view?.status === 'playing' && position !== null;
+
+  const vaiA = (idx: number) => {
+    if (!gioco) return;
+    const clamped = Math.max(0, Math.min(idx, liveIndex));
+    setReviewIndex(clamped >= liveIndex ? null : clamped);
+  };
+  const tornaAlVivo = () => setReviewIndex(null);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (!gioco) return;
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        vaiA((reviewIndex ?? liveIndex) - 1);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        vaiA((reviewIndex ?? liveIndex) + 1);
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        vaiA(0);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        tornaAlVivo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [gioco, reviewIndex, liveIndex]);
 
   useEffect(() => {
     if (!view || !io || !view.extra) return;
@@ -492,7 +570,7 @@ export const GamePage = ({ id }: { id: string }) => {
   }
 
   const invia = (messaggio: Parameters<GameSocket['send']>[0]) => socket.current?.send(messaggio);
-  const miaMossa = inCorso && io !== null && position.turn === io && status === 'open';
+  const miaMossa = inCorso && io !== null && position.turn === io && status === 'open' && !reviewing;
 
   const scegli = (from: string, to: string) => {
     sound.current.unlock();
@@ -691,6 +769,14 @@ export const GamePage = ({ id }: { id: string }) => {
       {status !== 'open' ? <div class="banner">{ERRORI.connessione}</div> : null}
       {error ? <div class="banner is-error">{error}</div> : null}
       {toast ? <div class="banner is-toast">{toast}</div> : null}
+      {reviewing ? (
+        <div class="banner is-review">
+          Stai rivedendo{' '}
+          <button type="button" class="banner-link" onClick={tornaAlVivo}>
+            torna al vivo
+          </button>
+        </div>
+      ) : null}
 
       {view.status === 'draft' && view.draft ? (
         <main class="game is-draft">
@@ -706,22 +792,53 @@ export const GamePage = ({ id }: { id: string }) => {
       ) : (
       <main class="game">
         <section class="board-area">
-          <PlayerRow view={view} color={orientamento === 'white' ? 'black' : 'white'} cloccando={orologio(orientamento === 'white' ? 'black' : 'white')} attivo={view.running === opposite(orientamento)} sotto={false} pensa={contro_bot && botPensa && view.you !== (orientamento === 'white' ? 'black' : 'white')} />
+          <PlayerRow
+            view={view}
+            color={orientamento === 'white' ? 'black' : 'white'}
+            cloccando={orologio(orientamento === 'white' ? 'black' : 'white')}
+            attivo={view.running === opposite(orientamento)}
+            sotto={false}
+            theme={theme}
+            trofei={trofei[orientamento === 'white' ? 'black' : 'white']}
+            vantaggio={
+              orientamento === 'white'
+                ? vantaggioMateriale < 0
+                  ? -vantaggioMateriale
+                  : null
+                : vantaggioMateriale > 0
+                  ? vantaggioMateriale
+                  : null
+            }
+            pensa={contro_bot && botPensa && view.you !== (orientamento === 'white' ? 'black' : 'white')}
+          />
           <div class="board-wrap">
             <Board
-              fen={position.fen}
+              fen={displayPosition!.fen}
               orientation={orientamento}
-              turn={position.turn}
-              check={position.isCheck}
-              lastMove={ultima && ultima.uci.length >= 4 ? [ultima.uci.slice(0, 2), ultima.uci.slice(2, 4)] : null}
-              dests={position.dests()}
-              movable={miaMossa}
+              turn={displayPosition!.turn}
+              check={displayPosition!.isCheck}
+              lastMove={displayPlay && displayPlay.uci.length >= 4 ? [displayPlay.uci.slice(0, 2), displayPlay.uci.slice(2, 4)] : null}
+              dests={reviewing ? new Map() : position.dests()}
+              seat={io}
+              interactive={inCorso && status === 'open' && !reviewing}
               theme={theme}
               pieceIdentities={pieceIdentities}
               highlightSquares={highlightSquares}
               targeting={targeting}
               onMove={scegli}
+              onPremoveChange={setPremove}
+              cancelPremoveToken={cancelPremoveToken}
             />
+            {premove ? (
+              <div class="premove-indicator">
+                <span>
+                  Premove {premove.from}→{premove.to}
+                </span>
+                <button type="button" class="ghost-button" onClick={() => setCancelPremoveToken((t) => t + 1)}>
+                  Annulla
+                </button>
+              </div>
+            ) : null}
             {promotion ? (
               <div class="promotion" role="dialog" aria-label="Scegli il pezzo">
                 {PROMOZIONI.map((option) => (
@@ -742,7 +859,25 @@ export const GamePage = ({ id }: { id: string }) => {
               </div>
             ) : null}
           </div>
-          <PlayerRow view={view} color={orientamento} cloccando={orologio(orientamento)} attivo={view.running === orientamento} sotto={true} pensa={contro_bot && botPensa && view.you !== orientamento} />
+          <PlayerRow
+            view={view}
+            color={orientamento}
+            cloccando={orologio(orientamento)}
+            attivo={view.running === orientamento}
+            sotto={true}
+            theme={theme}
+            trofei={trofei[orientamento]}
+            vantaggio={
+              orientamento === 'white'
+                ? vantaggioMateriale > 0
+                  ? vantaggioMateriale
+                  : null
+                : vantaggioMateriale < 0
+                  ? -vantaggioMateriale
+                  : null
+            }
+            pensa={contro_bot && botPensa && view.you !== orientamento}
+          />
         </section>
 
         <aside class="side">
@@ -898,6 +1033,32 @@ export const GamePage = ({ id }: { id: string }) => {
           <div class="card moves-card">
             <div class="moves-head">
               <span class="label">Mosse</span>
+              <div class="history-nav">
+                <button type="button" class="ghost-button" title="Prima mossa (Home)" onClick={() => vaiA(0)} disabled={viewIndex === 0}>
+                  «
+                </button>
+                <button
+                  type="button"
+                  class="ghost-button"
+                  title="Mossa precedente (←)"
+                  onClick={() => vaiA(viewIndex - 1)}
+                  disabled={viewIndex === 0}
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  class="ghost-button"
+                  title="Mossa successiva (→)"
+                  onClick={() => vaiA(viewIndex + 1)}
+                  disabled={viewIndex === liveIndex}
+                >
+                  ›
+                </button>
+                <button type="button" class="ghost-button" title="Torna al vivo (End)" onClick={tornaAlVivo} disabled={viewIndex === liveIndex}>
+                  »
+                </button>
+              </div>
               <span class="hint">{tempoLabel(view)}</span>
             </div>
             {view.sans.length === 0 ? (
@@ -905,9 +1066,15 @@ export const GamePage = ({ id }: { id: string }) => {
             ) : (
               <ol class="moves" ref={listeMosse}>
                 {view.sans.map((san, index) => (
-                  <li class={`move ${index % 2 === 0 ? 'is-white' : 'is-black'}`}>
+                  <li key={index} class={`move ${index % 2 === 0 ? 'is-white' : 'is-black'}`}>
                     {index % 2 === 0 ? <span class="move-number">{(index / 2 + 1) + '.'}</span> : null}
-                    <span class="move-san">{view.labels?.[index] ?? san}</span>
+                    <button
+                      type="button"
+                      class={`move-san ${index + 1 === viewIndex ? 'is-current' : ''}`}
+                      onClick={() => vaiA(index + 1)}
+                    >
+                      {view.labels?.[index] ?? san}
+                    </button>
                   </li>
                 ))}
               </ol>
