@@ -9,7 +9,7 @@ import {
 
 describe('Enigmi dei Discepoli e Tempesta di Abilità', () => {
   it('ogni enigma nel dataset ha una soluzione 100% legale verificata sul motore Discepoli', () => {
-    expect(PUZZLES.length).toBeGreaterThanOrEqual(15);
+    expect(PUZZLES.length).toBeGreaterThanOrEqual(25);
     const ids = new Set<string>();
     for (const puzzle of PUZZLES) {
       expect(ids.has(puzzle.id)).toBe(false);
