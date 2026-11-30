@@ -13,6 +13,23 @@ export const NOME_ABILITA: Record<AbilityId, string> = {
   'comunicato-in-maiuscolo': 'Comunicato in maiuscolo',
   'manda-la-mappa': 'Manda la mappa',
   'ban-evasion': 'Ban evasion',
+  'colpo-di-stato': 'Colpo di stato',
+  'raggio-di-pippo': 'Raggio di Pippo',
+  cannonata: 'Cannonata',
+  degradazione: 'Degradazione',
+  'cambio-di-colore': 'Cambio di colore',
+  'elezioni-anticipate': 'Elezioni anticipate',
+  'alt-account': 'Alt account',
+  'ricomincia-da-capo': 'Ricomincia da capo',
+  linciaggio: 'Linciaggio',
+  'fuori-dai-piedi-eco': 'Fuori dai piedi (Eco)',
+  'manda-la-mappa-eco': 'Manda la mappa (Eco)',
+  'al-patibolo-eco': 'Al Patibolo (Eco)',
+  'comunicato-in-maiuscolo-eco': 'Comunicato in maiuscolo (Eco)',
+  'governo-fantoccio-eco': 'Governo fantoccio (Eco)',
+  'ban-evasion-eco': 'Ban evasion (Eco)',
+  'ronin-eco': 'Ronin (Eco)',
+  'rivolta-eco': 'Rivolta (Eco)',
 };
 
 export const ERRORI: Record<string, string> = {

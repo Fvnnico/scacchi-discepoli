@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { banEvasionPaths } from '../shared/abilities/ban-evasion.ts';
 import { ABILITIES } from '../shared/abilities/index.ts';
 import { CHARACTERS } from '../shared/characters/index.ts';
-import { MAX_DRAWS_PER_PLAYER, type AbilityId, type AbilityPayload } from '../shared/discepoli-types.ts';
+import { isEcoAbility, MAX_DRAWS_PER_PLAYER, type AbilityId, type AbilityPayload, type BaseAbilityId } from '../shared/discepoli-types.ts';
 import { EMOTE_COOLDOWN_MS, type EmoteId } from '../shared/emotes.ts';
 import { makePgn } from '../shared/pgn.ts';
 import type { DraftView, GameView } from '../shared/protocol.ts';
@@ -51,9 +51,26 @@ const ABILITY_PAYLOAD_KIND: Record<
   ronin: 'roleAndSquare',
   'manda-la-mappa': 'square',
   'ban-evasion': 'banEvasion',
+  'colpo-di-stato': 'square',
+  'raggio-di-pippo': 'none',
+  cannonata: 'square',
+  degradazione: 'square',
+  'cambio-di-colore': 'squarePair',
+  'elezioni-anticipate': 'square',
+  'alt-account': 'squarePair',
+  'ricomincia-da-capo': 'squarePair',
+  linciaggio: 'squarePair',
+  'fuori-dai-piedi-eco': 'none',
+  'manda-la-mappa-eco': 'squarePair',
+  'al-patibolo-eco': 'square',
+  'comunicato-in-maiuscolo-eco': 'none',
+  'governo-fantoccio-eco': 'squarePair',
+  'ban-evasion-eco': 'banEvasion',
+  'ronin-eco': 'square',
+  'rivolta-eco': 'square',
 };
 
-const ALL_ABILITY_IDS = Object.keys(ABILITIES) as AbilityId[];
+const ALL_ABILITY_IDS = (Object.keys(ABILITIES) as AbilityId[]).filter((id): id is BaseAbilityId => !isEcoAbility(id));
 const DRAFT_PICK_MS = 30_000;
 
 const nomeAbilita = (id: AbilityId, color: Color): string => {
@@ -192,7 +209,9 @@ const DraftScreen = ({ view, draft, io, tick, connected, onPick }: DraftScreenPr
                   : `Bozza in corso — tocca a ${nomeDiTurno}`}
             </p>
             <p class="hint">
-              Scegli 3 abilità prima di iniziare (ordine 1-2-2-1). Se il tempo scade, ne viene pescata una a caso.
+              {draft.mode === 'pozzo'
+                ? 'Il Pozzo: scegli 1 delle 3 carte offerte (ordine 1-2-2-1). Le 2 scartate restano visibili.'
+                : 'Scegli 3 abilità prima di iniziare (ordine 1-2-2-1). Se il tempo scade, ne viene pescata una a caso.'}
             </p>
           </div>
           <div class={`draft-clock ${secondi <= 10 ? 'is-low' : ''} ${secondi <= 5 ? 'is-urgent' : ''}`}>
@@ -223,7 +242,7 @@ const DraftScreen = ({ view, draft, io, tick, connected, onPick }: DraftScreenPr
       </div>
 
       <div class="draft-grid">
-        {ALL_ABILITY_IDS.map((aid) => {
+        {(draft.mode === 'pozzo' ? draft.available : ALL_ABILITY_IDS).map((aid) => {
           const modulo = ABILITIES[aid];
           const personaggio = CHARACTERS[modulo.characterId];
           const proprietario = ownerOf(aid);
@@ -265,6 +284,19 @@ const DraftScreen = ({ view, draft, io, tick, connected, onPick }: DraftScreenPr
           );
         })}
       </div>
+
+      {draft.mode === 'pozzo' && draft.discarded && draft.discarded.length > 0 ? (
+        <div class="card draft-pick-group">
+          <span class="label">Scartate dal Pozzo ({draft.discarded.length})</span>
+          <div class="draft-slots">
+            {draft.discarded.map((aid, idx) => (
+              <span key={`${aid}-${idx}`} class="draft-slot is-discarded">
+                {NOME_ABILITA[aid]}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <div class="draft-picks">
         <div class="card draft-pick-group">
@@ -1292,10 +1324,11 @@ export const GamePage = ({ id }: { id: string }) => {
                           const liftY = `${Math.round(Math.abs(offset) * Math.abs(offset) * 3)}px`;
                           return (
                             <article
-                              class={`ability-card hand-card ${stato3}`}
+                              class={`ability-card hand-card ${stato3} ${isEcoAbility(aid) ? 'is-eco' : ''}`}
                               key={aid}
                               style={{ '--fan-rot': rot, '--fan-y': liftY } as Record<string, string>}
                             >
+                              {isEcoAbility(aid) ? <span class="eco-badge">Eco</span> : null}
                               {copie > 1 ? <span class="dup-badge">×{copie}</span> : null}
                               <div class="hand-card-top">
                                 {personaggio ? (

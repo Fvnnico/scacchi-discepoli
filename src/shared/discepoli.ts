@@ -111,8 +111,11 @@ class DiscepoliPosition implements Position {
     const state = this.extraState.abilities[color];
     if (!state.hand.includes(id)) return [];
     const raw = module.targets({ board: this.pos.board, extra: this.extraState, color });
-    if (id === 'al-patibolo') {
+    if (module.targetKind === 'square') {
       return raw.filter((square) => this.applyAbility(id, { type: 'square', square }) !== null);
+    }
+    if (module.targetKind === 'file') {
+      return raw.filter((file) => this.applyAbility(id, { type: 'file', file }) !== null);
     }
     return raw;
   }

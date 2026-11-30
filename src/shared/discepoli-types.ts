@@ -1,8 +1,8 @@
 import type { Role } from 'chessops/types';
 import type { Color } from './variant.ts';
 
-/** Id delle 9 abilità implementate. Nuove abilità aggiungono solo nuovi valori qui. */
-export type AbilityId =
+/** Le 18 abilità "vere" (9 prime + 9 seconde): quelle draftabili e pescabili. */
+export type BaseAbilityId =
   | 'rivolta'
   | 'ronin'
   | 'comunicato-in-maiuscolo'
@@ -11,7 +11,38 @@ export type AbilityId =
   | 'governo-fantoccio'
   | 'fuori-dai-piedi'
   | 'manda-la-mappa'
-  | 'ban-evasion';
+  | 'ban-evasion'
+  | 'colpo-di-stato'
+  | 'raggio-di-pippo'
+  | 'cannonata'
+  | 'degradazione'
+  | 'cambio-di-colore'
+  | 'elezioni-anticipate'
+  | 'alt-account'
+  | 'ricomincia-da-capo'
+  | 'linciaggio';
+
+/** Abilità di cui esiste la versione Eco (Caos "Carte Eco"): una per ogni pezzo con abilità, tranne il re. */
+export type EcoBaseId =
+  | 'fuori-dai-piedi'
+  | 'manda-la-mappa'
+  | 'al-patibolo'
+  | 'comunicato-in-maiuscolo'
+  | 'governo-fantoccio'
+  | 'ban-evasion'
+  | 'ronin'
+  | 'rivolta';
+
+/** Versione indebolita di un'abilità, ricevuta quando un tuo pezzo viene catturato (Caos "Carte Eco"). */
+export type EcoAbilityId = `${EcoBaseId}-eco`;
+
+/** Qualsiasi carta giocabile: abilità vera o Eco. */
+export type AbilityId = BaseAbilityId | EcoAbilityId;
+
+export const isEcoAbility = (id: string): id is EcoAbilityId => id.endsWith('-eco');
+
+/** Id dell'abilità "vera" da cui deriva una carta (identico per le abilità normali). */
+export const baseAbilityId = (id: AbilityId): BaseAbilityId => (isEcoAbility(id) ? (id.slice(0, -4) as BaseAbilityId) : id);
 
 /**
  * Forma del bersaglio scelto dal giocatore per un'abilità. 'roleAndSquare' è

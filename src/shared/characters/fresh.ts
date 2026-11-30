@@ -5,5 +5,5 @@ export const fresh: CharacterDef = {
   name: 'Fresh',
   role: 'king',
   pair: 'standard',
-  abilityIds: ['purga-purga'],
+  abilityIds: ['purga-purga', 'colpo-di-stato'],
 };

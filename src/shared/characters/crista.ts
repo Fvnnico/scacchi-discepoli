@@ -5,5 +5,5 @@ export const crista: CharacterDef = {
   name: 'Crista',
   role: 'bishop',
   pair: 'standard',
-  abilityIds: ['comunicato-in-maiuscolo'],
+  abilityIds: ['comunicato-in-maiuscolo', 'cambio-di-colore'],
 };

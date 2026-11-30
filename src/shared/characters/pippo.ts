@@ -5,5 +5,5 @@ export const pippo: CharacterDef = {
   name: 'Pippo',
   role: 'queen',
   pair: 'standard',
-  abilityIds: ['fuori-dai-piedi'],
+  abilityIds: ['fuori-dai-piedi', 'raggio-di-pippo'],
 };

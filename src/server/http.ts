@@ -188,7 +188,15 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
       const theme = variant.id === 'discepoli' ? 'discepoli' : 'classico';
       const defaultVisibility: Visibility = variant.id === 'discepoli' ? 'public' : 'private';
       const visibility: Visibility = body.visibility === 'public' || body.visibility === 'private' ? body.visibility : defaultVisibility;
-      const game = store.create({ createdAt: now(), variant: variant.id, theme, tcId: tc.id, visibility, chaos: body.chaos === true && variant.id === 'discepoli' ? pickChaosModifier() : null });
+      const game = store.create({
+        createdAt: now(),
+        variant: variant.id,
+        theme,
+        tcId: tc.id,
+        visibility,
+        chaos: body.chaos === true && variant.id === 'discepoli' ? pickChaosModifier() : null,
+        draftMode: body.draftMode === 'pozzo' && variant.id === 'discepoli' ? 'pozzo' : 'classica',
+      });
       const token = newToken();
       const color = game.seat(pickColor(body.color), typeof body.name === 'string' ? body.name : '', token, now());
       if (!color) {

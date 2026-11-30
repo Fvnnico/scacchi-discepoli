@@ -1,4 +1,5 @@
-import type { AbilityId } from './discepoli-types.ts';
+import type { Role } from 'chessops/types';
+import type { AbilityId, EcoAbilityId } from './discepoli-types.ts';
 
 /**
  * Modalità Caos: un modificatore globale casuale per partita, annunciato a inizio
@@ -13,7 +14,8 @@ export type ChaosId =
   | 'ronin-gratis'
   | 'santuario-zen'
   | 'primo-sangue'
-  | 'pioggia-di-carte';
+  | 'pioggia-di-carte'
+  | 'carte-eco';
 
 export interface ChaosInfo {
   id: ChaosId;
@@ -29,7 +31,26 @@ export const CHAOS_MODIFIERS: readonly ChaosInfo[] = [
   { id: 'santuario-zen', name: 'Santuario ZEN', text: 'Gli angoli ZEN (a1/h8) sono evidenziati: chi vi muove un pezzo pesca una carta.' },
   { id: 'primo-sangue', name: 'Primo sangue', text: 'La prima cattura di ciascun giocatore fa pescare una carta.' },
   { id: 'pioggia-di-carte', name: 'Pioggia di carte', text: 'Dopo la 10ª, 20ª, 30ª... mossa di ciascun giocatore, quel giocatore pesca una carta.' },
+  { id: 'carte-eco', name: 'Fantasmi (Carte Eco)', text: 'Quando un tuo pezzo con abilità viene catturato, ricevi una volta sola la sua carta Eco (versione indebolita).' },
 ];
+
+const ECO_BY_ROLE: Partial<Record<Role, readonly EcoAbilityId[]>> = {
+  queen: ['fuori-dai-piedi-eco'],
+  rook: ['manda-la-mappa-eco', 'al-patibolo-eco'],
+  bishop: ['comunicato-in-maiuscolo-eco', 'governo-fantoccio-eco'],
+  knight: ['ban-evasion-eco', 'ronin-eco'],
+  pawn: ['rivolta-eco'],
+};
+
+/** Restituisce la prima carta Eco associata a `role` non ancora ottenuta dal giocatore, o null. */
+export const nextEcoCardForRole = (role: Role, alreadyGranted: ReadonlySet<EcoAbilityId>): EcoAbilityId | null => {
+  const list = ECO_BY_ROLE[role];
+  if (!list) return null;
+  for (const id of list) {
+    if (!alreadyGranted.has(id)) return id;
+  }
+  return null;
+};
 
 export const CHAOS_IDS: readonly ChaosId[] = CHAOS_MODIFIERS.map((m) => m.id);
 

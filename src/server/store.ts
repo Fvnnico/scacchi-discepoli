@@ -1,7 +1,7 @@
 import type { ChaosId } from '../shared/caos.ts';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Visibility } from '../shared/protocol.ts';
+import type { DraftMode, Visibility } from '../shared/protocol.ts';
 import { Game, type GameSnapshot } from './game.ts';
 import { newGameId } from './ids.ts';
 
@@ -34,7 +34,7 @@ export class Store {
     return [...this.games.values()];
   }
 
-  create(params: { createdAt: number; variant: string; theme: string; tcId: string; visibility: Visibility; chaos?: ChaosId | null }): Game {
+  create(params: { createdAt: number; variant: string; theme: string; tcId: string; visibility: Visibility; chaos?: ChaosId | null; draftMode?: DraftMode }): Game {
     let id = newGameId();
     while (this.games.has(id)) id = newGameId();
     const game = new Game({
@@ -44,6 +44,7 @@ export class Store {
       tcId: params.tcId,
       visibility: params.visibility,
       chaos: params.chaos ?? null,
+      draftMode: params.draftMode,
       createdAt: params.createdAt,
     });
     this.games.set(id, game);

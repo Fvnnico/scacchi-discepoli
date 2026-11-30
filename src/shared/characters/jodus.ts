@@ -5,5 +5,5 @@ export const jodus: CharacterDef = {
   name: 'Jodus',
   role: 'rook',
   pair: 'variante',
-  abilityIds: ['al-patibolo'],
+  abilityIds: ['al-patibolo', 'degradazione'],
 };

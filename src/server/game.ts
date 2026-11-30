@@ -1,12 +1,13 @@
 import { ABILITIES } from '../shared/abilities/index.ts';
 import type { ChaosId } from '../shared/caos.ts';
-import { checkDrawCount, extraDrawTriggers, fixedBonusCards } from '../shared/caos.ts';
-import { decodeAction, encodeAbilityAction } from '../shared/discepoli-types.ts';
-import type { AbilityId, AbilityPayload } from '../shared/discepoli-types.ts';
+import { checkDrawCount, extraDrawTriggers, fixedBonusCards, nextEcoCardForRole } from '../shared/caos.ts';
+import { decodeAction, encodeAbilityAction, isEcoAbility } from '../shared/discepoli-types.ts';
+import type { AbilityId, AbilityPayload, BaseAbilityId, EcoAbilityId } from '../shared/discepoli-types.ts';
 import { automaticOutcome } from '../shared/rules.ts';
 import { getTimeControl, type TimeControl } from '../shared/timecontrols.ts';
 import type {
   DiscepoliExtraView,
+  DraftMode,
   GameResult,
   GameView,
   LobbyRoom,
@@ -19,7 +20,7 @@ import type { Color, Position, Variant } from '../shared/variant.ts';
 import { opposite } from '../shared/variant.ts';
 import { getVariant } from '../shared/variants.ts';
 
-const ALL_ABILITY_IDS = Object.keys(ABILITIES) as AbilityId[];
+const ALL_ABILITY_IDS = (Object.keys(ABILITIES) as AbilityId[]).filter((id): id is BaseAbilityId => !isEcoAbility(id));
 
 export const ABANDON_MS = 60_000;
 /** Tempo dopo cui una stanza senza giocatori connessi (tutti disconnessi) si chiude automaticamente. */
@@ -70,10 +71,18 @@ export interface GameSnapshot {
   seriesDraws: number;
   /** Modificatore Caos della partita (null = partita normale). */
   chaos?: ChaosId | null;
+  /** Modalità bozza (Discepoli): 'classica' o 'pozzo'. */
+  draftMode?: DraftMode;
+  /** Solo per 'pozzo': le 3 offerte del turno corrente. */
+  draftOffer?: AbilityId[];
+  /** Solo per 'pozzo': le carte scartate nei turni precedenti. */
+  draftDiscarded?: AbilityId[];
   /** Carte extra assegnate a fine bozza dal Caos (mano-piu-uno / ronin-gratis). */
   bonusCards?: Record<Color, AbilityId[]>;
   /** Carte pescate oltre alla prima nella stessa semimossa (Caos), parallelo a moves. */
   drawsMore?: AbilityId[][];
+  /** Carte Eco assegnate per cattura ad ogni semimossa (Caos 'carte-eco'), parallelo a moves. */
+  ecoGrantedLog?: Array<Array<{ color: Color; id: EcoAbilityId }>>;
 }
 
 /**
@@ -117,10 +126,13 @@ export class Game {
   readonly tc: TimeControl;
   readonly variant: Variant;
   readonly chaos: ChaosId | null;
+  readonly draftMode: DraftMode;
   /** Carte extra di fine bozza (Caos). Fissate una volta sola, poi riapplicate tali e quali nel restore. */
   bonusCards: Record<Color, AbilityId[]> = { white: [], black: [] };
   /** Carte pescate oltre alla prima, per semimossa (Caos). */
   drawsMore: AbilityId[][] = [];
+  /** Carte Eco assegnate per cattura ad ogni semimossa (Caos 'carte-eco'). */
+  ecoGrantedLog: Array<Array<{ color: Color; id: EcoAbilityId }>> = [];
   /** Se la semimossa era una cattura, parallelo a moves (serve a Primo sangue). */
   private captureLog: boolean[] = [];
 
@@ -150,6 +162,8 @@ export class Game {
   draftChosen: Record<Color, AbilityId[]> = { white: [], black: [] };
   draftIndex = 0;
   draftDeadline: number | null = null;
+  draftOffer: AbilityId[] = [];
+  draftDiscarded: AbilityId[] = [];
 
   readonly presence: Record<Color, Presence> = {
     white: { connections: 0, disconnectedAt: null },
@@ -168,6 +182,7 @@ export class Game {
     createdAt: number;
     rng?: () => number;
     chaos?: ChaosId | null;
+    draftMode?: DraftMode;
   }) {
     const variant = getVariant(params.variantId);
     const tc = getTimeControl(params.tcId);
@@ -186,6 +201,7 @@ export class Game {
     const initial = variant.initial();
     this.needsDraft = typeof initial.withChosenAbilities === 'function';
     this.chaos = this.needsDraft ? (params.chaos ?? null) : null;
+    this.draftMode = this.needsDraft && params.draftMode === 'pozzo' ? 'pozzo' : 'classica';
     this.positions = [initial];
     this.clocks = { white: tc.initialMs, black: tc.initialMs };
   }
@@ -200,6 +216,7 @@ export class Game {
       visibility: snapshot.visibility ?? (snapshot.variant === 'discepoli' ? 'public' : 'private'),
       createdAt: snapshot.createdAt,
       chaos: snapshot.chaos ?? null,
+      draftMode: snapshot.draftMode,
     });
     game.bonusCards = {
       white: [...(snapshot.bonusCards?.white ?? [])],
@@ -208,6 +225,8 @@ export class Game {
     game.draftChosen = { white: [...snapshot.draftChosen.white], black: [...snapshot.draftChosen.black] };
     game.draftIndex = snapshot.draftIndex;
     game.draftDeadline = snapshot.draftDeadline;
+    game.draftOffer = [...(snapshot.draftOffer ?? [])];
+    game.draftDiscarded = [...(snapshot.draftDiscarded ?? [])];
     if (game.draftDone()) game.applyDraftChoices();
     const draws = snapshot.draws ?? [];
     for (let i = 0; i < snapshot.moves.length; i += 1) {
@@ -221,9 +240,12 @@ export class Game {
       // tali e quali, senza richiamare la rng: evita ogni dubbio sull'ordine delle chiamate.
       const drawn = draws[i] ?? null;
       const more = snapshot.drawsMore?.[i] ?? [];
+      const ecoEntries = snapshot.ecoGrantedLog?.[i] ?? [];
       let resultPosition = played.position;
       for (const card of drawn ? [drawn, ...more] : []) resultPosition = resultPosition.drawCard?.(actingColor, card) ?? resultPosition;
+      for (const entry of ecoEntries) resultPosition = resultPosition.grantCard?.(entry.color, entry.id) ?? resultPosition;
       game.drawsMore.push([...more]);
+      game.ecoGrantedLog.push(ecoEntries.map((e) => ({ ...e })));
       game.captureLog.push(played.capture);
       game.positions.push(resultPosition);
       game.moves.push(action.kind === 'move' ? played.uci : raw);
@@ -275,8 +297,12 @@ export class Game {
       seriesWins: { ...this.seriesWins },
       seriesDraws: this.seriesDraws,
       chaos: this.chaos,
+      draftMode: this.draftMode,
+      draftOffer: [...this.draftOffer],
+      draftDiscarded: [...this.draftDiscarded],
       bonusCards: { white: [...this.bonusCards.white], black: [...this.bonusCards.black] },
       drawsMore: this.drawsMore.map((list) => [...list]),
+      ecoGrantedLog: this.ecoGrantedLog.map((list) => list.map((e) => ({ ...e }))),
     };
   }
 
@@ -373,9 +399,26 @@ export class Game {
 
   // --- bozza delle abilità (Discepoli): alternata 1-2-2-1, bianco sceglie per primo ---
 
+  /** Estrae 3 offerte casuali dal pozzo comune per il turno corrente (solo in modalità 'pozzo'). */
+  private rollPozzoOffer(): void {
+    if (this.draftMode !== 'pozzo') {
+      this.draftOffer = [];
+      return;
+    }
+    const excluded = new Set<AbilityId>([...this.draftChosen.white, ...this.draftChosen.black, ...this.draftDiscarded]);
+    const pool = ALL_ABILITY_IDS.filter((id) => !excluded.has(id));
+    const offer: AbilityId[] = [];
+    for (let i = 0; i < 3 && pool.length > 0; i += 1) {
+      const idx = Math.floor(this.rng() * pool.length);
+      offer.push(pool.splice(idx, 1)[0]!);
+    }
+    this.draftOffer = offer;
+  }
+
   private startDraftIfReady(now: number): void {
     if (!this.needsDraft || !this.seats.white || !this.seats.black) return;
     if (this.draftIndex > 0 || this.draftDeadline !== null) return;
+    if (this.draftMode === 'pozzo' && this.draftOffer.length === 0) this.rollPozzoOffer();
     if (AUTO_DRAFT) {
       while (this.draftIndex < DRAFT_ORDER.length) this.commitDraftPick(this.draftAvailable()[0]!, now);
       return;
@@ -385,6 +428,7 @@ export class Game {
 
   /** Abilità ancora scegliibili da `color` (default: chi deve scegliere ora). Con Caos 'doppioni' si può copiare l'avversario. */
   draftAvailable(color: Color = DRAFT_ORDER[Math.min(this.draftIndex, DRAFT_ORDER.length - 1)]!): AbilityId[] {
+    if (this.draftMode === 'pozzo') return [...this.draftOffer];
     const taken = new Set<AbilityId>(
       this.chaos === 'doppioni' ? this.draftChosen[color] : [...this.draftChosen.white, ...this.draftChosen.black],
     );
@@ -393,12 +437,19 @@ export class Game {
 
   private commitDraftPick(id: AbilityId, now: number): void {
     const color = DRAFT_ORDER[this.draftIndex]!;
+    if (this.draftMode === 'pozzo') {
+      for (const offered of this.draftOffer) {
+        if (offered !== id) this.draftDiscarded.push(offered);
+      }
+    }
     this.draftChosen[color].push(id);
     this.draftIndex += 1;
     if (this.draftIndex >= DRAFT_ORDER.length) {
+      this.draftOffer = [];
       this.draftDeadline = null;
       this.finishDraft(now);
     } else {
+      if (this.draftMode === 'pozzo') this.rollPozzoOffer();
       this.draftDeadline = now + DRAFT_PICK_MS;
     }
   }
@@ -474,14 +525,17 @@ export class Game {
     if (this.status() !== 'playing') return 'partita_non_attiva';
     if (this.turn !== color) return 'non_e_il_tuo_turno';
     if (this.settle(now)) return 'partita_finita';
-    const played = this.position.play(uci);
+    const beforePos = this.position;
+    const played = beforePos.play(uci);
     if (!played) return 'mossa_illegale';
     const spent = this.elapsed(now);
     const clock = this.clocks[color];
     if (clock !== null) this.clocks[color] = Math.max(0, clock - spent) + this.tc.incrementMs;
-    const { position: resultPosition, drawn, more } = this.applyCheckDraw(played.position, color, played.uci.slice(2, 4), played.capture);
+    const { position: afterDraw, drawn, more } = this.applyCheckDraw(played.position, color, played.uci.slice(2, 4), played.capture);
+    const { position: resultPosition, ecoEntries } = this.applyEcoGrants(beforePos, afterDraw);
     this.positions.push(resultPosition);
     this.drawsMore.push(more);
+    this.ecoGrantedLog.push(ecoEntries);
     this.captureLog.push(played.capture);
     this.moves.push(played.uci);
     this.sans.push(played.san);
@@ -501,15 +555,18 @@ export class Game {
     if (this.status() !== 'playing') return 'partita_non_attiva';
     if (this.turn !== color) return 'non_e_il_tuo_turno';
     if (this.settle(now)) return 'partita_finita';
-    if (!this.position.playAction) return 'abilita_non_disponibile';
-    const played = this.position.playAction({ kind: 'ability', id, payload });
+    const beforePos = this.position;
+    if (!beforePos.playAction) return 'abilita_non_disponibile';
+    const played = beforePos.playAction({ kind: 'ability', id, payload });
     if (!played) return 'abilita_illegale';
     const spent = this.elapsed(now);
     const clock = this.clocks[color];
     if (clock !== null) this.clocks[color] = Math.max(0, clock - spent) + this.tc.incrementMs;
-    const { position: resultPosition, drawn, more } = this.applyCheckDraw(played.position, color, null, false);
+    const { position: afterDraw, drawn, more } = this.applyCheckDraw(played.position, color, null, false);
+    const { position: resultPosition, ecoEntries } = this.applyEcoGrants(beforePos, afterDraw);
     this.positions.push(resultPosition);
     this.drawsMore.push(more);
+    this.ecoGrantedLog.push(ecoEntries);
     this.captureLog.push(false);
     this.moves.push(encodeAbilityAction(id, payload));
     this.sans.push(played.san);
@@ -554,6 +611,34 @@ export class Game {
       cards.push(id);
     }
     return { position: current, drawn: cards[0] ?? null, more: cards.slice(1) };
+  }
+
+  /** Caos 'carte-eco': per ogni pezzo catturato in questa semimossa, assegna una volta sola la sua carta Eco al proprietario. */
+  private applyEcoGrants(
+    before: Position,
+    after: Position,
+  ): { position: Position; ecoEntries: Array<{ color: Color; id: EcoAbilityId }> } {
+    if (this.chaos !== 'carte-eco' || !before.extra || !after.extra || !after.grantCard) {
+      return { position: after, ecoEntries: [] };
+    }
+    const grantedBySide: Record<Color, Set<EcoAbilityId>> = { white: new Set(), black: new Set() };
+    for (const plyEntries of this.ecoGrantedLog) {
+      for (const entry of plyEntries) grantedBySide[entry.color].add(entry.id);
+    }
+    const ecoEntries: Array<{ color: Color; id: EcoAbilityId }> = [];
+    let current = after;
+    for (const side of ['white', 'black'] as const) {
+      const prevCount = before.extra.capturedOwn[side].length;
+      const newCaptured = after.extra.capturedOwn[side].slice(prevCount);
+      for (const role of newCaptured) {
+        const ecoId = nextEcoCardForRole(role, grantedBySide[side]);
+        if (!ecoId) continue;
+        grantedBySide[side].add(ecoId);
+        current = current.grantCard?.(side, ecoId) ?? current;
+        ecoEntries.push({ color: side, id: ecoId });
+      }
+    }
+    return { position: current, ecoEntries };
   }
 
   private repetitions(): number {
@@ -610,6 +695,7 @@ export class Game {
     this.labels.pop();
     this.draws.pop();
     this.drawsMore.pop();
+    this.ecoGrantedLog.pop();
     this.captureLog.pop();
     this.positions.pop();
     this.drawOffer = null;
@@ -726,6 +812,7 @@ export class Game {
       createdAt: this.createdAt,
       labels: [...this.labels],
       chaos: this.chaos ?? undefined,
+      draftMode: this.needsDraft ? this.draftMode : undefined,
       extra: this.extraViewFor(color),
       draft:
         status === 'draft'
@@ -733,7 +820,9 @@ export class Game {
               order: DRAFT_ORDER,
               index: this.draftIndex,
               turn: DRAFT_ORDER[this.draftIndex]!,
+              mode: this.draftMode,
               available: this.draftAvailable(),
+              ...(this.draftMode === 'pozzo' ? { discarded: [...this.draftDiscarded] } : {}),
               chosen: { white: [...this.draftChosen.white], black: [...this.draftChosen.black] },
               deadline: this.draftDeadline,
             }

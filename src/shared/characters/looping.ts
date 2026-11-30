@@ -5,5 +5,5 @@ export const looping: CharacterDef = {
   name: 'Looping',
   role: 'knight',
   pair: 'variante',
-  abilityIds: ['ronin'],
+  abilityIds: ['ronin', 'ricomincia-da-capo'],
 };

@@ -24,6 +24,12 @@ export interface AbilityModule {
   readonly id: AbilityId;
   readonly characterId: string;
   readonly text: string;
+  /**
+   * Se l'abilità sceglie un solo bersaglio ('square' o 'file'), i bersagli proposti dal
+   * motore sono filtrati provando davvero l'abilità: niente scelte che l'avversario
+   * lascerebbe in stallo o che lascerebbero il proprio re sotto scacco.
+   */
+  readonly targetKind?: 'square' | 'file';
   /** Lista dei bersagli validi (case o file, secondo il tipo di payload). Vuota se l'abilità non ha scelta. */
   targets(ctx: AbilityQueryContext): string[];
   /** Vero se il payload scelto dal giocatore è un bersaglio lecito in questa posizione. */

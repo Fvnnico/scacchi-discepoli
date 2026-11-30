@@ -5,5 +5,5 @@ export const deso: CharacterDef = {
   name: 'Deso',
   role: 'rook',
   pair: 'standard',
-  abilityIds: ['manda-la-mappa'],
+  abilityIds: ['manda-la-mappa', 'cannonata'],
 };

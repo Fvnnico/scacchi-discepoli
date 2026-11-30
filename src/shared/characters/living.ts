@@ -5,5 +5,5 @@ export const living: CharacterDef = {
   name: 'Living',
   role: 'bishop',
   pair: 'variante',
-  abilityIds: ['governo-fantoccio'],
+  abilityIds: ['governo-fantoccio', 'elezioni-anticipate'],
 };

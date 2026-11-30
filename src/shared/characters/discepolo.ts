@@ -6,5 +6,5 @@ export const discepolo: CharacterDef = {
   nameByColor: { white: 'Discepolo', black: 'Inserviente' },
   role: 'pawn',
   pair: 'standard',
-  abilityIds: ['rivolta'],
+  abilityIds: ['rivolta', 'linciaggio'],
 };

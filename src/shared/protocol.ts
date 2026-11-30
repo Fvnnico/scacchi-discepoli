@@ -37,12 +37,18 @@ export interface SeatView {
 
 export type Visibility = 'public' | 'private';
 
+/** Modalità della bozza abilità (Discepoli): classica (tutte le 18) o Il Pozzo (3 offerte casuali a turno). */
+export type DraftMode = 'classica' | 'pozzo';
+
 /** Stato della bozza delle abilità (Discepoli): alternata 1-2-2-1, il bianco sceglie per primo. */
 export interface DraftView {
   order: Color[];
   index: number;
   turn: Color;
+  mode?: DraftMode;
   available: AbilityId[];
+  /** Solo in modalità "Il Pozzo": le carte scartate nei turni precedenti, visibili a entrambi. */
+  discarded?: AbilityId[];
   chosen: Record<Color, AbilityId[]>;
   deadline: number | null;
 }
@@ -63,6 +69,8 @@ export interface GameView {
   id: string;
   /** Modificatore Caos della partita (se la modalità è attiva): annunciato a inizio partita e mostrato in un badge. */
   chaos?: ChaosId;
+  /** Modalità di bozza (Discepoli): 'classica' (default) o 'pozzo'. */
+  draftMode?: DraftMode;
   variant: string;
   theme: string;
   tc: { id: string; initialMs: number | null; incrementMs: number };
@@ -130,6 +138,8 @@ export interface CreateGameRequest {
   visibility?: Visibility;
   /** Modalità Caos (solo Discepoli): un modificatore casuale per partita. */
   chaos?: boolean;
+  /** Modalità bozza (solo Discepoli): 'classica' (default) o 'pozzo'. */
+  draftMode?: DraftMode;
 }
 
 export interface CreateGameResponse {

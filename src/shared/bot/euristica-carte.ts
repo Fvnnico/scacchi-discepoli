@@ -94,15 +94,31 @@ const candidatePayloads = (pos: Position, id: AbilityId, color: Color): AbilityP
   switch (id) {
     case 'comunicato-in-maiuscolo':
     case 'fuori-dai-piedi':
+    case 'raggio-di-pippo':
+    case 'fuori-dai-piedi-eco':
+    case 'comunicato-in-maiuscolo-eco':
       return [{ type: 'none' }];
     case 'al-patibolo':
     case 'manda-la-mappa':
+    case 'colpo-di-stato':
+    case 'cannonata':
+    case 'degradazione':
+    case 'elezioni-anticipate':
+    case 'al-patibolo-eco':
+    case 'ronin-eco':
+    case 'rivolta-eco':
       return targets.map((square) => ({ type: 'square', square }));
     case 'purga-purga':
       return FILES.map((file) => ({ type: 'file', file }));
     case 'rivolta':
       return subsets(targets, 3).map((squares) => ({ type: 'squares', squares }));
-    case 'governo-fantoccio': {
+    case 'governo-fantoccio':
+    case 'cambio-di-colore':
+    case 'alt-account':
+    case 'ricomincia-da-capo':
+    case 'linciaggio':
+    case 'manda-la-mappa-eco':
+    case 'governo-fantoccio-eco': {
       const pairs: AbilityPayload[] = [];
       for (let i = 0; i < targets.length; i += 1) {
         for (let j = i + 1; j < targets.length; j += 1) pairs.push({ type: 'squarePair', a: targets[i]!, b: targets[j]! });
@@ -110,6 +126,7 @@ const candidatePayloads = (pos: Position, id: AbilityId, color: Color): AbilityP
       return pairs;
     }
     case 'ban-evasion':
+    case 'ban-evasion-eco':
       return banEvasionPaths(pos.fen, color).map(([a, b, c]) => ({ type: 'squares', squares: [a, b, c] }));
     case 'ronin': {
       const roles = [...new Set(pos.extra!.capturedOwn[color].filter((role) => role !== 'queen' && role !== 'king'))];
@@ -172,14 +189,31 @@ export const bestCardOption = (pos: Position, minPriority = 55): CardOption | nu
 /** Valore di base (0..10) di ogni abilità per la bozza. */
 export const DRAFT_VALUE: Record<AbilityId, number> = {
   'ban-evasion': 8,
+  cannonata: 8,
   'al-patibolo': 7,
   'manda-la-mappa': 7,
   'purga-purga': 7,
+  degradazione: 7,
+  linciaggio: 7,
+  'raggio-di-pippo': 7,
   'fuori-dai-piedi': 6,
   rivolta: 6,
+  'elezioni-anticipate': 6,
+  'colpo-di-stato': 6,
   'comunicato-in-maiuscolo': 5,
+  'alt-account': 5,
+  'cambio-di-colore': 5,
   ronin: 4,
   'governo-fantoccio': 4,
+  'ricomincia-da-capo': 4,
+  'fuori-dai-piedi-eco': 3,
+  'manda-la-mappa-eco': 4,
+  'al-patibolo-eco': 5,
+  'comunicato-in-maiuscolo-eco': 3,
+  'governo-fantoccio-eco': 2,
+  'ban-evasion-eco': 4,
+  'ronin-eco': 3,
+  'rivolta-eco': 3,
 };
 
 /**

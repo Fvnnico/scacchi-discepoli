@@ -1,4 +1,4 @@
-import type { CreateGameResponse, LobbyResponse, LobbyRoom } from '../shared/protocol.ts';
+import type { CreateGameResponse, DraftMode, LobbyResponse, LobbyRoom } from '../shared/protocol.ts';
 import { ABILITIES } from '../shared/abilities/index.ts';
 import { CHARACTERS } from '../shared/characters/index.ts';
 import { TIME_CONTROLS } from '../shared/timecontrols.ts';
@@ -51,6 +51,7 @@ export const CreateForm = () => {
   const [variant, setVariant] = useState(VARIANTS[0]!.id);
   const [visibility, setVisibility] = useState<VisibilitaScelta>(visibilitaDiDefault(VARIANTS[0]!.id));
   const [caos, setCaos] = useState(false);
+  const [draftMode, setDraftMode] = useState<DraftMode>('classica');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,7 +74,15 @@ export const CreateForm = () => {
       const response = await fetch('/api/partite', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: nome, color, tc, variant, visibility, chaos: variant === 'discepoli' && caos }),
+        body: JSON.stringify({
+          name: nome,
+          color,
+          tc,
+          variant,
+          visibility,
+          chaos: variant === 'discepoli' && caos,
+          draftMode: variant === 'discepoli' ? draftMode : undefined,
+        }),
       });
       if (!response.ok) {
         setError(ERRORI.troppe_partite ?? 'Non riesco a creare la partita.');
@@ -154,10 +163,34 @@ export const CreateForm = () => {
       </fieldset>
 
       {variant === 'discepoli' ? (
-        <label class="field chaos-toggle">
-          <input type="checkbox" checked={caos} onChange={(event) => setCaos((event.target as HTMLInputElement).checked)} />
-          <span> Modalità Caos: un modificatore casuale per partita</span>
-        </label>
+        <>
+          <fieldset class="field">
+            <legend class="label">Bozza abilità</legend>
+            <div class="segmented">
+              <button
+                type="button"
+                class={draftMode === 'classica' ? 'segment is-on' : 'segment'}
+                aria-pressed={draftMode === 'classica'}
+                onClick={() => setDraftMode('classica')}
+              >
+                Classica
+              </button>
+              <button
+                type="button"
+                class={draftMode === 'pozzo' ? 'segment is-on' : 'segment'}
+                aria-pressed={draftMode === 'pozzo'}
+                onClick={() => setDraftMode('pozzo')}
+                title="3 offerte casuali a turno; le 2 scartate restano visibili all'avversario"
+              >
+                Il Pozzo
+              </button>
+            </div>
+          </fieldset>
+          <label class="field chaos-toggle">
+            <input type="checkbox" checked={caos} onChange={(event) => setCaos((event.target as HTMLInputElement).checked)} />
+            <span> Modalità Caos: un modificatore casuale per partita</span>
+          </label>
+        </>
       ) : null}
 
       <fieldset class="field">

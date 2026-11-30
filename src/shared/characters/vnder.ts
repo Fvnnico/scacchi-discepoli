@@ -5,5 +5,5 @@ export const vnder: CharacterDef = {
   name: 'Vnder',
   role: 'knight',
   pair: 'standard',
-  abilityIds: ['ban-evasion'],
+  abilityIds: ['ban-evasion', 'alt-account'],
 };
