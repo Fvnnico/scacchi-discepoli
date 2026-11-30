@@ -7,6 +7,7 @@ import { Lobby } from './lobby.tsx';
 import { Play } from './play.tsx';
 import { ProfilePage } from './profilePage.tsx';
 import { PuzzlesPage } from './puzzles.tsx';
+import { TutorialPage } from './tutorial.tsx';
 import { applyReducedMotion, getReducedMotion } from './storage.ts';
 
 export const GAME_PATH = /^\/partita\/([23456789a-z]{9})$/;
@@ -33,6 +34,7 @@ export const App = () => {
   else if (path === '/enigma') page = <PuzzlesPage initialMode="daily" />;
   else if (path === '/tempesta') page = <PuzzlesPage initialMode="storm" />;
   else if (path === '/abilita') page = <AbilitiesPage />;
+  else if (path === '/tutorial') page = <TutorialPage />;
   else if (path === '/profilo') page = <ProfilePage />;
   else page = <Home />;
 

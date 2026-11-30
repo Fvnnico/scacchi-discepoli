@@ -311,6 +311,9 @@ export const Home = () => {
         <div class="topbar-actions">
           <ThemePicker />
           <CodexButton />
+          <button class="ghost" onClick={() => navigate('/tutorial')}>
+            Tutorial
+          </button>
           <button class="ghost" onClick={() => navigate('/abilita')}>
             Abilità
           </button>
@@ -359,6 +362,12 @@ export const Home = () => {
             </button>
             <button class="btn btn-dark" onClick={() => navigate('/lobby')}>
               Guarda le stanze aperte
+            </button>
+          </div>
+          <div class="tut-promo" data-testid="home-tutorial">
+            <span>Nuovo ai Discepoli?</span>
+            <button class="btn btn-primary" type="button" onClick={() => navigate('/tutorial')}>
+              Impara a giocare
             </button>
           </div>
           <p class="cta-sub">Niente account: scegli un nome e sei in partita.</p>

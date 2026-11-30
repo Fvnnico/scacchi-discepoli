@@ -64,7 +64,7 @@ const checkPage = async (page: Page, label: string): Promise<number> => {
 };
 
 test.describe('Nessun cursore di sistema: pagine statiche', () => {
-  const pagine = ['/', '/gioca', '/abilita', '/enigma', '/tempesta', '/profilo'];
+  const pagine = ['/', '/gioca', '/abilita', '/enigma', '/tempesta', '/profilo', '/tutorial'];
 
   for (const path of pagine) {
     test(`${path}: body e tutti gli elementi interattivi hanno un cursore a tema`, async ({ page }) => {

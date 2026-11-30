@@ -210,6 +210,9 @@ export const AbilitiesPage = () => {
         <div class="topbar-actions">
           <ThemePicker />
           <CodexButton />
+          <button class="ghost" type="button" onClick={() => navigate('/tutorial')}>
+            Tutorial
+          </button>
           <button class="ghost" type="button" onClick={() => navigate('/gioca')}>
             Gioca
           </button>

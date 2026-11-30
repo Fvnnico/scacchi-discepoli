@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-const PAGINE = ['/', '/gioca', '/abilita', '/enigma', '/tempesta', '/profilo', '/codex'];
+const PAGINE = ['/', '/gioca', '/abilita', '/enigma', '/tempesta', '/profilo', '/codex', '/tutorial'];
 
 for (const percorso of PAGINE) {
   test(`nessuna immagine rotta né 404 su ${percorso}`, async ({ page }) => {
