@@ -5,6 +5,8 @@ import { TIME_CONTROLS } from '../shared/timecontrols.ts';
 import { MAX_NAME_LENGTH, cleanName } from '../shared/text.ts';
 import { VARIANTS } from '../shared/variants.ts';
 import { navigate } from './app.tsx';
+import { BotForm } from './botForm.tsx';
+import { bot } from './bot/manager.ts';
 import { characterArtUrl } from './pieceIdentity.ts';
 import { saveName, saveToken, getName } from './storage.ts';
 import { ERRORI, NOME_ABILITA, NOME_RUOLO, nomeColore } from './texts.ts';
@@ -229,6 +231,9 @@ const LiveStrip = ({ rooms }: { rooms: LobbyRoom[] }) => {
 export const Home = () => {
   const [lobby, setLobby] = useState<LobbyResponse | null>(null);
 
+  // tornando alla home il bot di una partita in corso si ferma
+  useEffect(() => bot.stop(), []);
+
   useEffect(() => {
     let attivo = true;
     const carica = async () => {
@@ -294,6 +299,12 @@ export const Home = () => {
             >
               Gioca ora
             </button>
+            <button
+              class="btn btn-dark"
+              onClick={() => document.getElementById('bot')?.scrollIntoView({ behavior: 'smooth' })}
+            >
+              Gioca contro il Bot
+            </button>
             <button class="btn btn-dark" onClick={() => navigate('/lobby')}>
               Guarda le stanze aperte
             </button>
@@ -323,6 +334,8 @@ export const Home = () => {
         </section>
 
         <CreateForm />
+
+        <BotForm />
       </main>
       <footer class="footer">
         <span>Scacchiera e regole da lichess · GPL-3.0</span>
