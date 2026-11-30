@@ -11,10 +11,10 @@ Questo documento riassume in un unico punto l'organizzazione del **team di 9 bot
 <!-- AUTO:META:START -->
 | Metrica | Valore |
 | --- | --- |
-| **Branch** | `main` |
-| **Ultimo commit codice (HEAD)** | `d04fa36` — feat: tutorial interattivo /tutorial (10 lezioni verificate sul motore) con ingressi da Home, topbar e /abilita |
-| **Data snapshot (ancorata a HEAD)** | `2026-11-30T17:23:21+01:00` |
-| **Commit analizzati** | **71** totali (**46** lavoro, **25** merge) |
+| **Branch** | `agy-main` |
+| **Ultimo commit codice (HEAD)** | `058050e` — fix(server,assets): risolve tutti i P0 (persistenza asincrona, leak stanze, favicon/OG, hardening HTTP/WS) |
+| **Data snapshot (ancorata a HEAD)** | `2026-11-30T17:53:42Z` |
+| **Commit analizzati** | **73** totali (**48** lavoro, **25** merge) |
 | **Codice sorgente, test e script** | **23.312 LOC** su **140** file |
 | **Copertura test statica** | **204** test Vitest (20 file) + **38** test Playwright E2E (17 file) |
 | **Asset SVG pubblici** | **104** SVG (4.62 MB) |
@@ -43,7 +43,7 @@ flowchart LR
 <!-- AUTO:TEAM_TABLE:START -->
 | Bot | Livello | Ruolo | Modello | Aree Principali | Commit (Lavoro/Merge) | Charter |
 | --- | --- | --- | --- | --- | ---: | --- |
-| **MausBot 👑** | Orchestratore | Capo di gabinetto | `Claude Opus 5.5` | `teams/**`, `PROJECT_SCHEMA.md`, `README.md` *(+1)* | **26** (1L / 25M) | [Charter](./teams/charters/mausbot.md) |
+| **MausBot 👑** | Orchestratore | Capo di gabinetto | `Claude Opus 5.5` | `teams/**`, `PROJECT_SCHEMA.md`, `README.md` *(+1)* | **27** (2L / 25M) | [Charter](./teams/charters/mausbot.md) |
 | **Scintilla** | Specialista | Sviluppatore Game Feel e Suono | `Claude Sonnet 5` | `src/client/sound.ts`, `src/client/audioControl.tsx`, `src/client/confetti.tsx` *(+5)* | **3** (3L / 0M) | [Charter](./teams/charters/scintilla.md) |
 | **Officina** | Specialista | Sviluppatore Frontend (UX scacchiera e interazioni) | `Claude Sonnet 5` | `src/client/app.tsx`, `src/client/board.tsx`, `src/client/game.tsx` *(+14)* | **4** (4L / 0M) | [Charter](./teams/charters/officina.md) |
 | **Scout** | Specialista | Analista Prodotto e Ricerca | `Claude Opus 5.5` | `teams/improvements.md`, `docs/**`, `src/shared/tutorial.ts` *(+4)* | **2** (2L / 0M) | [Charter](./teams/charters/scout.md) |
@@ -51,7 +51,7 @@ flowchart LR
 | **Regole** | Specialista | Game Designer e Motore Regole | `Claude Sonnet 5.5` | `src/shared/rules.ts`, `src/shared/classic.ts`, `src/shared/discepoli.ts` *(+13)* | **10** (10L / 0M) | [Charter](./teams/charters/regole.md) |
 | **Grafico** | Specialista | Grafico e Illustratore SVG | `Claude Opus 5.5` | `src/client/public/**`, `tools/gen-asset-svg.py`, `tools/gen-asset-round2.py` | **5** (5L / 0M) | [Charter](./teams/charters/grafico.md) |
 | **UI/UX Designer** | Specialista | Designer UI/UX | `Claude Sonnet 5.5` | `src/client/style.css`, `src/client/visualThemes.ts`, `src/client/themePicker.tsx` *(+6)* | **5** (5L / 0M) | [Charter](./teams/charters/ui-ux-designer.md) |
-| **Cantiere** | Specialista | Sviluppatore Full-Stack | `Claude Sonnet 5.5` | `src/server/**`, `src/shared/protocol.ts`, `src/client/net.ts` *(+9)* | **1** (1L / 0M) | [Charter](./teams/charters/cantiere.md) |
+| **Cantiere** | Specialista | Sviluppatore Full-Stack | `Claude Sonnet 5.5` | `src/server/**`, `src/shared/protocol.ts`, `src/client/net.ts` *(+9)* | **2** (2L / 0M) | [Charter](./teams/charters/cantiere.md) |
 <!-- AUTO:TEAM_TABLE:END -->
 
 ---
@@ -117,15 +117,15 @@ Ogni commit non-schema viene attribuito in modo deterministico su 4 livelli: (1)
 <!-- AUTO:COMMIT_STATS:START -->
 | Bot | Totali | Lavoro | Merge | Quota | Distribuzione | File più toccati |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
-| **MausBot 👑** | 26 | 1 | 25 | 36.6% | `██████████████████` | `README.md` |
-| **Bugfix** | 15 | 15 | 0 | 21.1% | `██████████░░░░░░░░` | `src/client/style.css`, `e2e/discepoli.spec.ts` |
-| **Regole** | 10 | 10 | 0 | 14.1% | `███████░░░░░░░░░░░` | `src/client/game.tsx`, `src/shared/discepoli.ts` |
-| **Grafico** | 5 | 5 | 0 | 7.0% | `███░░░░░░░░░░░░░░░` | `src/client/public/pieces/discepoli/bB.svg`, `src/client/public/pieces/discepoli/bB2.svg` |
-| **UI/UX Designer** | 5 | 5 | 0 | 7.0% | `███░░░░░░░░░░░░░░░` | `src/client/game.tsx`, `src/client/style.css` |
-| **Officina** | 4 | 4 | 0 | 5.6% | `███░░░░░░░░░░░░░░░` | `src/client/style.css`, `src/client/game.tsx` |
-| **Scintilla** | 3 | 3 | 0 | 4.2% | `██░░░░░░░░░░░░░░░░` | `src/client/emotes.tsx`, `src/client/style.css` |
-| **Scout** | 2 | 2 | 0 | 2.8% | `█░░░░░░░░░░░░░░░░░` | `docs/ux/navigazione-storico.png`, `docs/ux/premove.png` |
-| **Cantiere** | 1 | 1 | 0 | 1.4% | `█░░░░░░░░░░░░░░░░░` | `.github/workflows/ci.yml`, `.gitignore` |
+| **MausBot 👑** | 27 | 2 | 25 | 37.0% | `██████████████████` | `README.md`, `.githooks/post-commit` |
+| **Bugfix** | 15 | 15 | 0 | 20.5% | `██████████░░░░░░░░` | `src/client/style.css`, `e2e/discepoli.spec.ts` |
+| **Regole** | 10 | 10 | 0 | 13.7% | `███████░░░░░░░░░░░` | `src/client/game.tsx`, `src/shared/discepoli.ts` |
+| **Grafico** | 5 | 5 | 0 | 6.8% | `███░░░░░░░░░░░░░░░` | `src/client/public/pieces/discepoli/bB.svg`, `src/client/public/pieces/discepoli/bB2.svg` |
+| **UI/UX Designer** | 5 | 5 | 0 | 6.8% | `███░░░░░░░░░░░░░░░` | `src/client/game.tsx`, `src/client/style.css` |
+| **Officina** | 4 | 4 | 0 | 5.5% | `███░░░░░░░░░░░░░░░` | `src/client/style.css`, `src/client/game.tsx` |
+| **Scintilla** | 3 | 3 | 0 | 4.1% | `██░░░░░░░░░░░░░░░░` | `src/client/emotes.tsx`, `src/client/style.css` |
+| **Cantiere** | 2 | 2 | 0 | 2.7% | `█░░░░░░░░░░░░░░░░░` | `src/server/http.ts`, `src/server/hub.ts` |
+| **Scout** | 2 | 2 | 0 | 2.7% | `█░░░░░░░░░░░░░░░░░` | `docs/ux/navigazione-storico.png`, `docs/ux/premove.png` |
 <!-- AUTO:COMMIT_STATS:END -->
 
 ---
@@ -154,6 +154,8 @@ Ogni commit non-schema viene attribuito in modo deterministico su 4 livelli: (1)
 
 | Commit | Data | Bot | Livello | Oggetto |
 | --- | --- | --- | ---: | --- |
+| `058050e` | 2026-11-30 | **Cantiere** | T1 | fix(server,assets): risolve tutti i P0 (persistenza asincrona, leak stanze, favicon/OG, hardening HTTP/WS) |
+| `fd70899` | 2026-11-30 | **MausBot 👑** | T1 | chore(teams): configura team di 9 bot, schema auto-aggiornante e roadmap P0-P3 |
 | `d04fa36` | 2026-11-30 | **Bugfix** | T4 | feat: tutorial interattivo /tutorial (10 lezioni verificate sul motore) con ingressi da Home, topbar e /abilita |
 | `0b36c6e` | 2026-11-30 | **Scintilla** | T3 | feat: anima le bolle delle emote con entrata/idle/uscita diverse per tipo |
 | `16e8aa6` | 2026-11-30 | **Officina** | T4 | feat: Enigma del Giorno/Tempesta mostrano le vere carte abilità, niente più riquadro |
@@ -167,8 +169,6 @@ Ogni commit non-schema viene attribuito in modo deterministico su 4 livelli: (1)
 | `4446284` | 2026-11-30 | **Bugfix** | T3 | feat: tutte le proposte Round 2 (#1-#10), QA finale e fix responsive mobile |
 | `35aafb7` | 2026-11-30 | **Regole** | T1 | wip: moduli 9 nuove abilità, eco, codex e server Il Pozzo (Regole) |
 | `1b540c3` | 2026-11-30 | **Bugfix** | T3 | fix: QA round 1 (errori HTTP, bot Caos, timer bozza server-side, toast pescata, regole abilità e test) |
-| `2291327` | 2026-11-30 | **Grafico** | T3 | feat(assets): aggiungi 20 sigilli Codex, 2 dorsi Eco e 5 icone UI Round 2 |
-| `f393a7d` | 2026-11-30 | **UI/UX Designer** | T3 | Home dedicata e tasto Abbandona con conferma inline |
 <!-- AUTO:MILESTONES:END -->
 
 ---
@@ -184,16 +184,16 @@ I file modificati più spesso segnalano i punti di maggiore coordinamento tra bo
 | `src/client/game.tsx` | **22** | Officina |
 | `src/client/home.tsx` | **13** | UI/UX Designer |
 | `src/server/game.ts` | **10** | Cantiere |
+| `src/server/http.ts` | **10** | Cantiere |
 | `src/shared/protocol.ts` | **10** | Cantiere |
 | `src/client/board.tsx` | **9** | Officina |
-| `src/server/http.ts` | **9** | Cantiere |
+| `src/server/hub.ts` | **9** | Cantiere |
 | `e2e/discepoli.spec.ts` | **8** | Bugfix |
-| `src/server/hub.ts` | **8** | Cantiere |
 | `src/shared/variant.ts` | **8** | Regole |
+| `README.md` | **7** | MausBot 👑 |
 | `src/client/texts.ts` | **7** | Scout |
 | `src/shared/discepoli.ts` | **7** | Regole |
 | `e2e/helpers.ts` | **6** | Bugfix |
-| `README.md` | **6** | MausBot 👑 |
 | `src/client/app.tsx` | **6** | Officina |
 <!-- AUTO:HOTSPOTS:END -->
 
