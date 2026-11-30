@@ -1,0 +1,338 @@
+{
+  "project": "scacchi-discepoli",
+  "version": "1.0.0",
+  "language": "it",
+  "modelNote": "Riferimento indicativo dall'organigramma: i ruoli definiscono l'organizzazione, non vincolano l'uso di un modello specifico.",
+  "commitConvention": {
+    "trailer": "Bot: <Nome>",
+    "coTrailer": "Co-Bot: <Nome>",
+    "subjectFormats": [
+      "feat(scope): descrizione [NomeBot]",
+      "fix(scope): descrizione (NomeBot)",
+      "feat(scope): descrizione\\n\\nBot: NomeBot"
+    ],
+    "excludedPrefixes": [
+      "chore(schema):"
+    ]
+  },
+  "orchestrator": {
+    "id": "mausbot",
+    "name": "MausBot",
+    "displayName": "MausBot 👑",
+    "tier": "orchestrator",
+    "role": "Capo di gabinetto",
+    "roleLabelFromImage": "Capo di gabinetto",
+    "model": "Claude Opus 5.5",
+    "badgeColor": "#a8b0bc",
+    "charterPath": "teams/charters/mausbot.md",
+    "responsibilities": [
+      "Orchestrazione degli 8 bot specialisti, assegnazione task e gestione delle dipendenze cross-team",
+      "Revisione finale delle Pull Request, gestione dei merge su main e risoluzione dei conflitti",
+      "Governo della roadmap di progetto, definizione priorità P0–P3 e rilasci su Railway",
+      "Mantenimento aggiornato dello schema di progetto (PROJECT_SCHEMA.md) e della documentazione di governance"
+    ],
+    "ownedPaths": [
+      "teams/**",
+      "PROJECT_SCHEMA.md",
+      "README.md",
+      ".github/PULL_REQUEST_TEMPLATE.md"
+    ],
+    "handoffTo": [
+      "scintilla",
+      "officina",
+      "scout",
+      "bugfix",
+      "regole",
+      "grafico",
+      "ui-ux-designer",
+      "cantiere"
+    ]
+  },
+  "specialists": [
+    {
+      "id": "scintilla",
+      "name": "Scintilla",
+      "displayName": "Scintilla",
+      "tier": "specialist",
+      "role": "Sviluppatore Game Feel e Suono",
+      "roleLabelFromImage": "Sviluppatore Game Feel e S...",
+      "model": "Claude Sonnet 5",
+      "badgeColor": "#14b8a6",
+      "charterPath": "teams/charters/scintilla.md",
+      "responsibilities": [
+        "Sintesi audio Web Audio API (mosse, catture, abilità, scacco, matto, notifiche)",
+        "Effetti visivi di game feel, coriandoli di vittoria, callout tattici e micro-animazioni",
+        "Sistema emote in tempo reale, bolle animate, cooldown e feedback social",
+        "Rispetto di prefers-reduced-motion e del toggle in-app reducedMotion"
+      ],
+      "ownedPaths": [
+        "src/client/sound.ts",
+        "src/client/audioControl.tsx",
+        "src/client/confetti.tsx",
+        "src/client/emotes.tsx",
+        "src/client/emoteMeta.ts",
+        "src/client/callouts.tsx",
+        "src/client/achievementToast.tsx",
+        "src/shared/emotes.ts"
+      ],
+      "handoffTo": [
+        "officina",
+        "ui-ux-designer",
+        "grafico",
+        "bugfix",
+        "mausbot"
+      ]
+    },
+    {
+      "id": "officina",
+      "name": "Officina",
+      "displayName": "Officina",
+      "tier": "specialist",
+      "role": "Sviluppatore Frontend (UX scacchiera e interazioni)",
+      "roleLabelFromImage": "Sviluppatore Frontend (UX s...",
+      "model": "Claude Sonnet 5",
+      "badgeColor": "#eab308",
+      "charterPath": "teams/charters/officina.md",
+      "responsibilities": [
+        "Integrazione Chessground, targeting interattivo delle abilità, premove, frecce e identità visiva dei pezzi",
+        "Viste applicative Preact (partita, lobby, gioca, enigmi/Tempesta, tutorial, codex, catalogo /abilita, profilo, recap)",
+        "Interazioni di gioco: bozza carte, vassoio catture, storico mosse, voto spettatori, condivisione card",
+        "Prestazioni rendering client e modularizzazione dei componenti frontend"
+      ],
+      "ownedPaths": [
+        "src/client/app.tsx",
+        "src/client/board.tsx",
+        "src/client/game.tsx",
+        "src/client/play.tsx",
+        "src/client/lobby.tsx",
+        "src/client/abilitiesPage.tsx",
+        "src/client/botForm.tsx",
+        "src/client/codex.tsx",
+        "src/client/puzzles.tsx",
+        "src/client/recap.tsx",
+        "src/client/review.ts",
+        "src/client/shareCard.ts",
+        "src/client/spectatorVote.tsx",
+        "src/client/tutorial.tsx",
+        "src/client/pieceIdentity.ts",
+        "src/client/material.ts",
+        "src/client/main.tsx"
+      ],
+      "handoffTo": [
+        "ui-ux-designer",
+        "scintilla",
+        "regole",
+        "cantiere",
+        "bugfix",
+        "mausbot"
+      ]
+    },
+    {
+      "id": "scout",
+      "name": "Scout",
+      "displayName": "Scout",
+      "tier": "specialist",
+      "role": "Analista Prodotto e Ricerca",
+      "roleLabelFromImage": "Analista Prodotto e Ricerca ...",
+      "model": "Claude Opus 5.5",
+      "badgeColor": "#ec4899",
+      "charterPath": "teams/charters/scout.md",
+      "responsibilities": [
+        "Analisi prodotto, benchmark competitivo, ricerca UX e raccolta idee di miglioramento",
+        "Cura e prioritizzazione della roadmap (teams/improvements.md) con criteri di accettazione misurabili",
+        "Design di onboarding, progressione, testi UI italiani, achievement, tutorial ed enigmi",
+        "Audit della documentazione di prodotto e allineamento tra funzionalità reali e comunicazione"
+      ],
+      "ownedPaths": [
+        "teams/improvements.md",
+        "docs/**",
+        "src/shared/tutorial.ts",
+        "src/shared/puzzles.ts",
+        "src/client/texts.ts",
+        "src/client/achievements.ts",
+        "src/shared/text.ts"
+      ],
+      "handoffTo": [
+        "mausbot",
+        "regole",
+        "ui-ux-designer",
+        "officina",
+        "grafico"
+      ]
+    },
+    {
+      "id": "bugfix",
+      "name": "Bugfix",
+      "displayName": "Bugfix",
+      "tier": "specialist",
+      "role": "QA e Risoluzione Bug",
+      "roleLabelFromImage": "QA e Risoluzione Bug",
+      "model": "Claude Sonnet 5.5",
+      "badgeColor": "#06b6d4",
+      "charterPath": "teams/charters/bugfix.md",
+      "responsibilities": [
+        "Diagnosi e risoluzione di bug, race condition, memory leak e regressioni su client, server e motore",
+        "Manutenzione ed estensione delle suite di test unitari Vitest (tests/) ed E2E Playwright (e2e/)",
+        "Guardie CI/CD di qualità, integrità asset, link non rotti e stabilità della build",
+        "Verifica post-fix con test di regressione riproducibili prima di ogni merge"
+      ],
+      "ownedPaths": [
+        "tests/**",
+        "e2e/**",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        ".github/workflows/ci.yml"
+      ],
+      "handoffTo": [
+        "cantiere",
+        "regole",
+        "officina",
+        "scintilla",
+        "mausbot"
+      ]
+    },
+    {
+      "id": "regole",
+      "name": "Regole",
+      "displayName": "Regole",
+      "tier": "specialist",
+      "role": "Game Designer e Motore Regole",
+      "roleLabelFromImage": "Game Designer e Motore R...",
+      "model": "Claude Sonnet 5.5",
+      "badgeColor": "#8b5cf6",
+      "charterPath": "teams/charters/regole.md",
+      "responsibilities": [
+        "Motore scacchistico condiviso (chessops), variante Classica e variante Discepoli",
+        "Progettazione, implementazione e bilanciamento delle 18+ abilità, dei 9 personaggi e dei modificatori Caos",
+        "Regole di bozza (1-2-2-1 e Il Pozzo), export PGN, geometria, controlli del tempo",
+        "Euristica carte del bot Stockfish condivisa tra client e motore regole"
+      ],
+      "ownedPaths": [
+        "src/shared/rules.ts",
+        "src/shared/classic.ts",
+        "src/shared/discepoli.ts",
+        "src/shared/discepoli-types.ts",
+        "src/shared/abilities/**",
+        "src/shared/characters/**",
+        "src/shared/ability.ts",
+        "src/shared/character.ts",
+        "src/shared/caos.ts",
+        "src/shared/geometry.ts",
+        "src/shared/pgn.ts",
+        "src/shared/timecontrols.ts",
+        "src/shared/variant.ts",
+        "src/shared/variants.ts",
+        "src/shared/bot/**",
+        "src/client/bot/**"
+      ],
+      "handoffTo": [
+        "officina",
+        "cantiere",
+        "bugfix",
+        "scout",
+        "mausbot"
+      ]
+    },
+    {
+      "id": "grafico",
+      "name": "Grafico",
+      "displayName": "Grafico",
+      "tier": "specialist",
+      "role": "Grafico e Illustratore SVG",
+      "roleLabelFromImage": "Grafico e Illustratore SVG",
+      "model": "Claude Opus 5.5",
+      "badgeColor": "#f97316",
+      "charterPath": "teams/charters/grafico.md",
+      "responsibilities": [
+        "Illustrazione e manutenzione di tutti gli asset SVG: pezzi Discepoli HD, icone abilità, ritratti Codex, dorsi carte",
+        "Creazione badge achievement, emote SVG, cursori tematici, icone UI, favicon e immagini OpenGraph",
+        "Ottimizzazione peso SVG (SVGO / pulizia tracciati) mantenendo coerenza stilistica",
+        "Manutenzione degli script generatori di asset vettoriali (tools/gen-asset-*.py)"
+      ],
+      "ownedPaths": [
+        "src/client/public/**",
+        "tools/gen-asset-svg.py",
+        "tools/gen-asset-round2.py"
+      ],
+      "handoffTo": [
+        "ui-ux-designer",
+        "officina",
+        "scintilla",
+        "bugfix",
+        "mausbot"
+      ]
+    },
+    {
+      "id": "ui-ux-designer",
+      "name": "UI/UX Designer",
+      "displayName": "UI/UX Designer",
+      "tier": "specialist",
+      "role": "Designer UI/UX",
+      "roleLabelFromImage": "Designer UI/UX",
+      "model": "Claude Sonnet 5.5",
+      "badgeColor": "#ef4444",
+      "charterPath": "teams/charters/ui-ux-designer.md",
+      "responsibilities": [
+        "Sistema di design, palette colori, tipografia e gestione degli 8 temi visivi live",
+        "Layout responsive desktop/mobile, Home dedicata, ventaglio carte, schermata Profilo e gerarchia visiva",
+        "Accessibilità (contrasto WCAG, focus ring, navigazione da tastiera, ARIA) e ergonomia d'uso",
+        "Architettura CSS (src/client/style.css) e linee guida visuali in docs/ux/"
+      ],
+      "ownedPaths": [
+        "src/client/style.css",
+        "src/client/visualThemes.ts",
+        "src/client/themePicker.tsx",
+        "src/client/home.tsx",
+        "src/client/abilityCardView.tsx",
+        "src/client/profilePage.tsx",
+        "src/client/index.html",
+        "src/shared/themes.ts",
+        "docs/ux/**"
+      ],
+      "handoffTo": [
+        "officina",
+        "grafico",
+        "scintilla",
+        "scout",
+        "mausbot"
+      ]
+    },
+    {
+      "id": "cantiere",
+      "name": "Cantiere",
+      "displayName": "Cantiere",
+      "tier": "specialist",
+      "role": "Sviluppatore Full-Stack",
+      "roleLabelFromImage": "Sviluppatore Full-Stack",
+      "model": "Claude Sonnet 5.5",
+      "badgeColor": "#3b82f6",
+      "charterPath": "teams/charters/cantiere.md",
+      "responsibilities": [
+        "Server HTTP/WebSocket autoritativo Node 24, gestione stanze, orologi, rate limiting e persistenza su disco",
+        "Contratti di protocollo client↔server (src/shared/protocol.ts), trasporto rete (net.ts) e persistenza locale",
+        "Pipeline di build (Vite, esbuild, TypeScript), script di automazione (scripts/), git hooks e GitHub Actions",
+        "Containerizzazione Docker, sicurezza HTTP/WS, caching statico e deploy di produzione su Railway"
+      ],
+      "ownedPaths": [
+        "src/server/**",
+        "src/shared/protocol.ts",
+        "src/client/net.ts",
+        "src/client/storage.ts",
+        "src/client/profile.ts",
+        "scripts/**",
+        "Dockerfile",
+        "package.json",
+        "tsconfig.json",
+        "vite.config.ts",
+        ".githooks/**",
+        ".github/workflows/update-schema.yml"
+      ],
+      "handoffTo": [
+        "officina",
+        "regole",
+        "bugfix",
+        "mausbot"
+      ]
+    }
+  ]
+}

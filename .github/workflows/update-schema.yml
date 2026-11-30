@@ -1,0 +1,44 @@
+name: Aggiorna PROJECT_SCHEMA.md
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-project-schema-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update-schema:
+    runs-on: ubuntu-latest
+    if: "!startsWith(github.event.head_commit.message, 'chore(schema):')"
+    steps:
+      - name: Checkout repository (cronologia completa)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Rigenera PROJECT_SCHEMA.md
+        run: node scripts/update-project-schema.mjs
+
+      - name: Commit e push se modificato
+        run: |
+          if git diff --quiet -- PROJECT_SCHEMA.md; then
+            echo "PROJECT_SCHEMA.md è già aggiornato."
+            exit 0
+          fi
+          git config user.name "MausBot [bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add PROJECT_SCHEMA.md
+          git commit -m "chore(schema): aggiorna PROJECT_SCHEMA.md [skip ci]"
+          git push

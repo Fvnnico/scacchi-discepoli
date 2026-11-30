@@ -1,0 +1,44 @@
+#!/usr/bin/env sh
+# Hook locale post-commit: mantiene aggiornato PROJECT_SCHEMA.md senza loop di amend.
+# Attivazione: npm run hooks:install
+# Disattivazione temporanea: SKIP_SCHEMA_HOOK=1 git commit ...
+
+set -eu
+
+if [ "${SKIP_SCHEMA_HOOK:-0}" = "1" ]; then
+  exit 0
+fi
+
+GIT_DIR="$(git rev-parse --git-dir 2>/dev/null || true)"
+if [ -z "$GIT_DIR" ]; then
+  exit 0
+fi
+
+# Salta durante merge, rebase o cherry-pick in corso
+if [ -f "$GIT_DIR/MERGE_HEAD" ] || [ -f "$GIT_DIR/REBASE_HEAD" ] || [ -f "$GIT_DIR/CHERRY_PICK_HEAD" ] || [ -d "$GIT_DIR/rebase-merge" ] || [ -d "$GIT_DIR/rebase-apply" ]; then
+  exit 0
+fi
+
+SUBJECT="$(git log -1 --pretty=%s 2>/dev/null || true)"
+SUBJECT_LC="$(printf '%s' "$SUBJECT" | tr '[:upper:]' '[:lower:]')"
+case "$SUBJECT_LC" in
+  chore\(schema\):*)
+    exit 0
+    ;;
+esac
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+SCRIPT="$REPO_ROOT/scripts/update-project-schema.mjs"
+
+if [ ! -f "$SCRIPT" ]; then
+  exit 0
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  exit 0
+fi
+
+node "$SCRIPT" >/dev/null 2>&1 || {
+  echo "[post-commit] Avviso: aggiornamento di PROJECT_SCHEMA.md non riuscito." >&2
+  exit 0
+}

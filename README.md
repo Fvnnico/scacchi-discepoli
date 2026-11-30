@@ -115,3 +115,20 @@ Opzione facoltativa alla creazione di una partita Discepoli: viene estratto **un
 | Pioggia di carte | alla 10ª, 20ª... mossa propria si pesca una carta |
 
 Il modificatore e le carte extra sono salvati nello snapshot (`chaos`, `bonusCards`, `drawsMore`): `restore()` li riapplica senza rng.
+
+## Team di Bot, Schema di Progetto e Roadmap
+
+Il progetto è organizzato attorno a un team di **9 bot** coordinati da **MausBot 👑** (*Capo di gabinetto*):
+
+- [**Schema di progetto auto-aggiornato (`PROJECT_SCHEMA.md`)**](./PROJECT_SCHEMA.md) — riepilogo vivo di organigramma, architettura, moduli, commit classificati per bot, hotspot, copertura test e asset SVG.
+- [**Guida al Team e Charter (`teams/README.md`)**](./teams/README.md) — ruoli, modelli, matrice di routing, convenzione `Bot: <Nome>` e charter individuali in `teams/charters/`.
+- [**Roadmap dei miglioramenti (`teams/improvements.md`)**](./teams/improvements.md) — backlog prioritizzato (P0–P3) con interventi assegnati ai singoli bot.
+
+Per mantenere aggiornato `PROJECT_SCHEMA.md` in locale a ogni commit:
+
+```bash
+npm run hooks:install   # attiva .githooks/post-commit
+npm run schema:update   # rigenera manualmente PROJECT_SCHEMA.md
+npm run schema:check    # verifica che PROJECT_SCHEMA.md sia allineato (CI/locale)
+```
+
