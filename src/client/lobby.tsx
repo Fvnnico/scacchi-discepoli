@@ -3,6 +3,7 @@ import { characterArtUrl } from './pieceIdentity.ts';
 import { TIME_CONTROLS } from '../shared/timecontrols.ts';
 import { VARIANTS } from '../shared/variants.ts';
 import { navigate, gameUrl } from './app.tsx';
+import { ProfileIcon } from './achievementBadge.tsx';
 import { CreateForm } from './home.tsx';
 import { ThemePicker } from './themePicker.tsx';
 import { useEffect, useState } from 'preact/hooks';
@@ -108,7 +109,12 @@ export const Lobby = () => {
           ← Home
         </button>
         <span class="wordmark">Lobby</span>
-        <ThemePicker />
+        <div class="topbar-actions">
+          <ThemePicker />
+          <button class="ghost" type="button" onClick={() => navigate('/profilo')}>
+            <ProfileIcon size={16} /> Profilo
+          </button>
+        </div>
       </header>
       <main class="home">
         <div class="lobby-head">

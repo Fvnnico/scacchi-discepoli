@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { navigate } from './app.tsx';
+import { ProfileIcon } from './achievementBadge.tsx';
 import { bot } from './bot/manager.ts';
 import { BotForm } from './botForm.tsx';
 import { CodexButton } from './codex.tsx';
@@ -30,6 +31,9 @@ export const Play = () => {
         <div class="topbar-actions">
           <ThemePicker />
           <CodexButton />
+          <button class="ghost" type="button" onClick={() => navigate('/profilo')}>
+            <ProfileIcon size={16} /> Profilo
+          </button>
           <button class="ghost" onClick={() => navigate('/lobby')}>
             Stanze aperte
           </button>

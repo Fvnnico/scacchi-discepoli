@@ -2654,3 +2654,359 @@ legend.label {
   margin: 4px 0 0;
   font-size: 0.82rem;
 }
+
+
+/* --- Profilo (/profilo), Traguardi, Toast e Recap --- */
+.profile-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.profile-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.85rem;
+}
+
+.kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem;
+}
+
+.kpi-label {
+  font-size: 0.82rem;
+  opacity: 0.78;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.kpi-value {
+  font-size: 1.8rem;
+  line-height: 1.1;
+  color: var(--accent, #d29e3c);
+}
+
+.kpi-sub {
+  font-size: 0.82rem;
+  opacity: 0.72;
+}
+
+.profile-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.fav-body {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+
+.fav-portrait img {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+
+.fav-name {
+  font-weight: 700;
+  font-size: 1.15rem;
+  margin: 0;
+}
+
+.fav-meta {
+  margin: 0.25rem 0 0;
+  font-size: 0.9rem;
+}
+
+.mode-stats-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.mode-stat-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.92rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mode-stat-name {
+  font-weight: 600;
+}
+
+.ability-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.6rem;
+}
+
+.ability-bar-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  margin-bottom: 0.25rem;
+}
+
+.ability-bar-name {
+  font-weight: 600;
+}
+
+.ability-bar-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.ability-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent, #d29e3c);
+  transition: width 0.25s ease;
+}
+
+.bot-badges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.6rem;
+}
+
+.bot-badge {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  opacity: 0.6;
+}
+
+.bot-badge.is-beaten {
+  opacity: 1;
+  border-color: var(--accent, #d29e3c);
+  background: rgba(210, 158, 60, 0.12);
+}
+
+.bot-badge-lvl {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+
+.bot-badge-name {
+  font-weight: 700;
+}
+
+.bot-badge-state {
+  font-size: 0.8rem;
+}
+
+.achievements-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.achievements-counter {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--accent, #d29e3c);
+}
+
+.achievements-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0.75rem;
+}
+
+.achievement-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.8rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.achievement-card.is-locked {
+  opacity: 0.58;
+  filter: grayscale(0.75);
+}
+
+.achievement-card.is-unlocked {
+  border-color: var(--accent, #d29e3c);
+  background: rgba(210, 158, 60, 0.1);
+}
+
+.achievement-title {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.achievement-desc {
+  margin: 0.2rem 0;
+  font-size: 0.83rem;
+  opacity: 0.85;
+}
+
+.achievement-date,
+.achievement-locked-label {
+  font-size: 0.75rem;
+  opacity: 0.7;
+}
+
+.achievement-toast {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 340px;
+  padding: 0.85rem 1rem;
+  border-radius: 14px;
+  border: 2px solid var(--accent, #d29e3c);
+  background: rgba(20, 16, 12, 0.96);
+  color: #f7f3eb;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  animation: achievement-slide-in 0.28s ease-out;
+}
+
+.achievement-toast-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.achievement-toast-kicker {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent, #d29e3c);
+  font-weight: 700;
+}
+
+.achievement-toast-title {
+  font-size: 0.98rem;
+}
+
+.achievement-toast-desc {
+  font-size: 0.82rem;
+  opacity: 0.85;
+}
+
+@keyframes achievement-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.codex-tabs {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.recap-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.recap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.recap-list,
+.recap-color-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.recap-moment {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.recap-moment.is-brilliant {
+  border-color: #2dd4bf;
+  background: rgba(45, 212, 191, 0.1);
+}
+
+.recap-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  padding: 0.2rem 0.4rem;
+  border-radius: 8px;
+  font-weight: 800;
+  font-size: 0.82rem;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.recap-badge.is-brilliant {
+  background: #0f766e;
+  color: #ccfbf1;
+}
+
+.recap-badge.is-blunder {
+  background: #991b1b;
+  color: #fee2e2;
+}
+
+.recap-badge.is-mistake {
+  background: #9a3412;
+  color: #ffedd5;
+}
+
+.recap-moment-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.recap-moment-title {
+  margin: 0;
+  font-weight: 600;
+  font-size: 0.88rem;
+}

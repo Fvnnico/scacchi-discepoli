@@ -14,6 +14,14 @@ import type { Color, Played, Position } from '../shared/variant.ts';
 import { opposite, replay } from '../shared/variant.ts';
 import { getVariant, VARIANTS } from '../shared/variants.ts';
 import { gameUrl, navigate } from './app.tsx';
+import {
+  ACHIEVEMENT_FANFARE,
+  evaluateEndGameAchievements,
+  evaluateInGameAchievements,
+  unlockAchievements,
+  type AchievementId,
+} from './achievements.ts';
+import { AchievementToast } from './achievementBadge.tsx';
 import { AudioControl } from './audioControl.tsx';
 import { Board, type BoardTargeting, type Premove } from './board.tsx';
 import { bot } from './bot/manager.ts';
@@ -24,6 +32,9 @@ import { EmoteIcon, EmotePicker } from './emotes.tsx';
 import { capturedTrophies, materialValue, pieceIconUrl, ROLE_DISPLAY_ORDER } from './material.ts';
 import { GameSocket, type ConnectionStatus } from './net.ts';
 import { characterArtUrl, computeIdentities, pieceArtUrl, squaresChanged } from './pieceIdentity.ts';
+import { recordGameResult } from './profile.ts';
+import { RecapPanel } from './recap.tsx';
+import { downloadShareCardPng } from './shareCard.ts';
 import { EMOTE_POP, SoundPlayer } from './sound.ts';
 import {
   getBotConfig,
@@ -331,6 +342,9 @@ export const GamePage = ({ id }: { id: string }) => {
   const [cancelPremoveToken, setCancelPremoveToken] = useState(0);
   const [botPensa, setBotPensa] = useState(bot.isThinking());
   const [confermaAbbandono, setConfermaAbbandono] = useState(false);
+  const [achievementQueue, setAchievementQueue] = useState<AchievementId[]>([]);
+  const [pgnCopied, setPgnCopied] = useState(false);
+  const recordedGameRef = useRef<string | null>(null);
   const socket = useRef<GameSocket | null>(null);
   const sound = useRef(new SoundPlayer());
   const seenMoves = useRef<number | null>(null);
@@ -584,6 +598,85 @@ export const GamePage = ({ id }: { id: string }) => {
     const list = listeMosse.current;
     if (list) list.scrollTop = list.scrollHeight;
   }, [view?.moves.length]);
+
+  const enqueueAchievements = (ids: AchievementId[]) => {
+    if (ids.length === 0) return;
+    sound.current.play(ACHIEVEMENT_FANFARE);
+    setAchievementQueue((prev) => [...prev, ...ids]);
+  };
+
+  useEffect(() => {
+    if (achievementQueue.length === 0) return;
+    const timer = window.setTimeout(() => {
+      setAchievementQueue((prev) => prev.slice(1));
+    }, 4_200);
+    return () => window.clearTimeout(timer);
+  }, [achievementQueue]);
+
+  const extractPlayerStats = (color: Color): { abilitiesPlayed: AbilityId[]; promotedPawn: boolean } => {
+    if (!view || !gioco) return { abilitiesPlayed: [], promotedPawn: false };
+    const abilitiesPlayed: AbilityId[] = [];
+    let promotedPawn = false;
+    for (let i = 0; i < view.moves.length; i += 1) {
+      const posBefore = gioco.positions[i];
+      if (!posBefore || posBefore.turn !== color) continue;
+      const mv = view.moves[i] ?? '';
+      if (/^[a-h][1-8][a-h][1-8][qrbn]$/.test(mv)) {
+        promotedPawn = true;
+      } else {
+        const matched = ALL_ABILITY_IDS.find((aid) => mv.includes(aid));
+        if (matched) abilitiesPlayed.push(matched);
+      }
+    }
+    return { abilitiesPlayed, promotedPawn };
+  };
+
+  // Traguardi sbloccabili in diretta durante la partita
+  useEffect(() => {
+    if (!view || !io || !gioco || view.status !== 'playing') return;
+    const { abilitiesPlayed, promotedPawn } = extractPlayerStats(io);
+    const handCount = view.extra?.abilities[io]?.handCount ?? 0;
+    const earned = evaluateInGameAchievements({ handCount, abilitiesPlayed, promotedPawn });
+    const newly = unlockAchievements(earned);
+    if (newly.length > 0) enqueueAchievements(newly);
+  }, [view?.moves.length, view?.extra?.abilities.white.handCount, view?.extra?.abilities.black.handCount, view?.status, io]);
+
+  // Registrazione automatica su /profilo e Traguardi di fine partita (una sola volta per game.id)
+  useEffect(() => {
+    if (!view || !io || !gioco || view.status !== 'ended' || !view.result) return;
+    if (recordedGameRef.current === view.id) return;
+    recordedGameRef.current = view.id;
+
+    const outcome =
+      view.result.winner === null ? 'draw' : view.result.winner === io ? 'win' : 'loss';
+    const { abilitiesPlayed, promotedPawn } = extractPlayerStats(io);
+    const abilitiesChosen = view.extra?.abilities[io]?.chosen ?? [];
+    const botCfg = getBotConfig(view.id);
+    const { profile } = recordGameResult({
+      gameId: view.id,
+      variant: view.variant,
+      chaos: Boolean(view.chaos),
+      botLevel: botCfg ? botCfg.level : null,
+      outcome,
+      abilitiesPlayed,
+      abilitiesChosen,
+    });
+
+    const handCount = view.extra?.abilities[io]?.handCount ?? 0;
+    const earned = evaluateEndGameAchievements({
+      variant: view.variant,
+      chaos: Boolean(view.chaos),
+      botLevel: botCfg ? botCfg.level : null,
+      outcome,
+      reason: view.result.reason,
+      abilitiesPlayed,
+      promotedPawn,
+      handCount,
+      profile,
+    });
+    const newly = unlockAchievements(earned);
+    if (newly.length > 0) enqueueAchievements(newly);
+  }, [view?.status, view?.id, view?.result, io]);
 
   if (gone) {
     return (
@@ -845,6 +938,12 @@ export const GamePage = ({ id }: { id: string }) => {
       ) : null}
 
       {view.result && view.result.winner === io ? <Confetti /> : null}
+      {achievementQueue.length > 0 ? (
+        <AchievementToast
+          id={achievementQueue[0]!}
+          onDismiss={() => setAchievementQueue((prev) => prev.slice(1))}
+        />
+      ) : null}
 
       {view.status === 'draft' && view.draft ? (
         <main class="game is-draft">
@@ -1041,20 +1140,51 @@ export const GamePage = ({ id }: { id: string }) => {
               </div>
               <div class="row">
                 <button
-                  class="ghost-button"
+                  class="primary"
                   type="button"
-                  onClick={async () => {
-                    setCopied(await copiaTesto(pgn()));
-                    setError(copied ? null : 'Copia non disponibile: scarica il PGN.');
+                  data-testid="share-card-btn"
+                  onClick={() => {
+                    const usedLabels = (view.labels ?? []).filter((l): l is string => Boolean(l));
+                    const ok = downloadShareCardPng(
+                      {
+                        view,
+                        finalFen: position.fen,
+                        mvpAbilities: [...new Set(usedLabels)],
+                      },
+                      `scacchi-discepoli-${id}.png`,
+                    );
+                    if (ok) setToast('Cartolina PNG scaricata!');
+                    else setError('Impossibile generare la cartolina PNG.');
                   }}
                 >
-                  Copia il PGN
+                  Condividi
+                </button>
+                <button
+                  class="ghost-button"
+                  type="button"
+                  data-testid="copy-pgn-btn"
+                  onClick={async () => {
+                    const ok = await copiaTesto(pgn());
+                    setPgnCopied(ok);
+                    if (ok) {
+                      setError(null);
+                      setToast('PGN copiato negli appunti!');
+                    } else {
+                      setError('Copia non disponibile: scarica il PGN.');
+                    }
+                  }}
+                >
+                  {pgnCopied ? 'PGN copiato' : 'Copia PGN'}
                 </button>
                 <a class="ghost-button" href={`data:text/plain;charset=utf-8,${encodeURIComponent(pgn())}`} download={`scacchi-${id}.pgn`}>
-                  Scarica il PGN
+                  Scarica PGN
                 </a>
               </div>
             </div>
+          ) : null}
+
+          {risultatoFinale && gioco ? (
+            <RecapPanel view={view} positions={gioco.positions} onReview={vaiA} />
           ) : null}
 
           {offrePatta ? (
