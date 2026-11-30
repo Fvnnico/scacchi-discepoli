@@ -11,3 +11,6 @@ screenshots/
 
 npm-debug.log*
 .DS_Store
+
+# motore Stockfish copiato da node_modules (scripts/copy-stockfish.mjs)
+/src/client/public/stockfish/

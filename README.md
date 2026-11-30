@@ -49,6 +49,15 @@ partita (es. una torre che si sposta resta la "sua" torre), non la casa in cui s
 I disegni di Jodus/Vnder/Living sono provvisori. Per sostituirli basta copiare i nuovi file SVG sugli stessi nomi in
 quella cartella: nessuna modifica al codice è necessaria.
 
+## Giocare contro il Bot (Stockfish)
+
+Dalla Home, "Gioca contro il Bot": scegli colore, livello (6 livelli, da Apprendista a Gran Maestro), modalità (Classica o Discepoli) e tempo.
+
+- Il motore è [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19 (WASM lite, single-thread, GPL-3.0), eseguito in un Web Worker nel browser: nessun carico sul server. `npm run build` / `npm run dev:client` lo copiano da `node_modules/stockfish` in `src/client/public/stockfish/` (`scripts/copy-stockfish.mjs`).
+- Il bot è un secondo giocatore: il tuo browser apre una seconda connessione alla stessa stanza (privata) e gioca per lui. Il server resta l'unica autorità e valida mosse, carte, bozza e orologi del bot come per chiunque.
+- Discepoli: il bot sceglie da solo le carte in bozza; a ogni turno prova ogni carta in mano con il motore regole e chiede a Stockfish una valutazione breve della posizione risultante: gioca la carta solo se supera la mossa migliore di una soglia che dipende dal livello.
+- La rivincita funziona come tra amici (il bot accetta e i colori si invertono). Codice in `src/client/bot/`, test in `tests/bot.test.ts` ed `e2e/bot.spec.ts`.
+
 ## Deploy su Railway
 
 Un solo servizio Node, che serve il sito e il WebSocket sulla stessa porta. Lo gestisce il proprietario del progetto

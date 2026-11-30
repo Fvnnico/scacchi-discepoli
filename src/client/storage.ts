@@ -39,3 +39,26 @@ export const saveAudioVolume = (volume: number): void => write(AUDIO_VOLUME_KEY,
 
 export const getEmotesMuted = (): boolean => read(EMOTES_MUTED_KEY) === '1';
 export const saveEmotesMuted = (muted: boolean): void => write(EMOTES_MUTED_KEY, muted ? '1' : '0');
+
+/** Configurazione di una partita contro il bot: livello scelto e token del posto del bot (dopo l'ingresso). */
+export interface BotConfig {
+  level: number;
+  token?: string;
+}
+
+const BOT_PREFIX = 'sdd.bot.';
+
+export const getBotConfig = (gameId: string): BotConfig | null => {
+  const raw = read(BOT_PREFIX + gameId);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<BotConfig>;
+    if (typeof parsed.level !== 'number') return null;
+    return { level: parsed.level, ...(typeof parsed.token === 'string' ? { token: parsed.token } : {}) };
+  } catch {
+    return null;
+  }
+};
+
+export const saveBotConfig = (gameId: string, config: BotConfig): void =>
+  write(BOT_PREFIX + gameId, JSON.stringify(config));
