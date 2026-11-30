@@ -19,7 +19,7 @@ export const ABILITY_CALLOUTS: Record<BaseAbilityId, string> = {
   'cambio-di-colore': 'CAMBIO DI COLORE! Nuova diagonale!',
   'governo-fantoccio': 'GOVERNO FANTOCCIO! Rimpasto istantaneo!',
   'elezioni-anticipate': 'ELEZIONI ANTICIPATE! Promozione lampo!',
-  'ban-evasion': 'BAN EVASION! Doppio salto e non mi prendi!',
+  'ban-evasion': 'BAN EVASION! Doppio salto, ma niente scacco… per ora!',
   'alt-account': 'ALT ACCOUNT! Cambio d’identità!',
   ronin: 'TORNO DA RONIN! La vendetta non dorme!',
   'ricomincia-da-capo': 'RICOMINCIA DA CAPO! Tutti alla base!',

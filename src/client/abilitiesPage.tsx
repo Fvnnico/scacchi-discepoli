@@ -94,7 +94,7 @@ export const ABILITY_GUIDES: readonly AbilityGuide[] = [
     id: 'ban-evasion',
     difficulty: 'difficile',
     activation: 'Doppio salto',
-    tip: 'Calcola due salti di Cavallo di fila: il primo su casa vuota, il secondo per colpire o dare scacco.',
+    tip: 'Calcola due salti di Cavallo di fila: il primo su casa vuota, il secondo può catturare (mai la Donna) ma non dare scacco: usalo per forchette e per rompere la difesa.',
   },
   {
     id: 'alt-account',

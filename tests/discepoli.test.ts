@@ -245,6 +245,36 @@ describe('motore Discepoli', () => {
     ).toBeNull();
   });
 
+  it('Ban evasion (nerf): il secondo salto non può catturare la Donna', () => {
+    const extra = initialExtraState();
+    extra.abilities.white.chosen = ['ban-evasion'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
+    const position = discepoliFromFen('4k3/8/8/8/3q4/8/8/N3K3 w - - 0 1', extra)!;
+    expect(banEvasionPaths(position.fen, 'white').some(([, , f]) => f === 'd4')).toBe(false);
+    expect(
+      position.playAction!({ kind: 'ability', id: 'ban-evasion', payload: { type: 'squares', squares: ['a1', 'b3', 'd4'] } }),
+    ).toBeNull();
+    // stesso schema con una torre: resta legale
+    const rook = discepoliFromFen('4k3/8/8/8/3r4/8/8/N3K3 w - - 0 1', extra)!;
+    expect(
+      rook.playAction!({ kind: 'ability', id: 'ban-evasion', payload: { type: 'squares', squares: ['a1', 'b3', 'd4'] } }),
+    ).not.toBeNull();
+  });
+
+  it('Ban evasion (nerf): il cavallo non può fermarsi su una casa che dà scacco', () => {
+    const extra = initialExtraState();
+    extra.abilities.white.chosen = ['ban-evasion'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
+    // e4 -> g5 -> f7 darebbe scacco al re in h8 (matto affogato di prima): ora vietato
+    const position = discepoliFromFen('6rk/5ppp/8/8/4N3/8/8/4K3 w - - 0 1', extra)!;
+    const play = (sq: string[]) =>
+      position.playAction!({ kind: 'ability', id: 'ban-evasion', payload: { type: 'squares', squares: sq } });
+    expect(play(['e4', 'g5', 'f7'])).toBeNull();
+    expect(position.abilityTargets!('ban-evasion')).not.toContain('f7');
+    // un doppio salto senza scacco resta valido
+    expect(play(['e4', 'g5', 'e6'])).not.toBeNull();
+  });
+
   it('rifiuta un FEN non valido', () => {
     expect(discepoliFromFen('non un fen')).toBeNull();
   });
