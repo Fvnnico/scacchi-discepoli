@@ -4,6 +4,7 @@ const VISUAL_THEME_KEY = 'sdd.visualTheme';
 const AUDIO_MUTED_KEY = 'sdd.audio.muted';
 const AUDIO_VOLUME_KEY = 'sdd.audio.volume';
 const EMOTES_MUTED_KEY = 'sdd.emotesMuted';
+const REDUCED_MOTION_KEY = 'sdd.reducedMotion';
 
 const read = (key: string): string | null => {
   try {
@@ -39,6 +40,26 @@ export const saveAudioVolume = (volume: number): void => write(AUDIO_VOLUME_KEY,
 
 export const getEmotesMuted = (): boolean => read(EMOTES_MUTED_KEY) === '1';
 export const saveEmotesMuted = (muted: boolean): void => write(EMOTES_MUTED_KEY, muted ? '1' : '0');
+
+export const getReducedMotion = (): boolean => {
+  const saved = read(REDUCED_MOTION_KEY);
+  if (saved === '1') return true;
+  if (saved === '0') return false;
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    : false;
+};
+
+export const applyReducedMotion = (enabled: boolean): void => {
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.reducedMotion = enabled ? 'true' : 'false';
+  }
+};
+
+export const saveReducedMotion = (enabled: boolean): void => {
+  write(REDUCED_MOTION_KEY, enabled ? '1' : '0');
+  applyReducedMotion(enabled);
+};
 
 /** Configurazione di una partita contro il bot: livello scelto e token del posto del bot (dopo l'ingresso). */
 export interface BotConfig {

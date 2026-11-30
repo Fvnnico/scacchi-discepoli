@@ -306,6 +306,12 @@ export const Home = () => {
         <div class="topbar-actions">
           <ThemePicker />
           <CodexButton />
+          <button class="ghost" onClick={() => navigate('/enigma')}>
+            Enigma
+          </button>
+          <button class="ghost" onClick={() => navigate('/profilo')}>
+            Profilo
+          </button>
           <button class="ghost" onClick={() => navigate('/lobby')}>
             Stanze aperte
           </button>
@@ -348,6 +354,26 @@ export const Home = () => {
             </button>
           </div>
           <p class="cta-sub">Niente account: scegli un nome e sei in partita.</p>
+        </section>
+
+        <section class="daily-strip card">
+          <div class="daily-strip-text">
+            <span class="puzzle-kicker">Sfide in solitaria</span>
+            <h2>Enigma del Giorno &amp; Tempesta di Abilità</h2>
+            <p class="hint">
+              Allena le 18 abilità dei Discepoli con l’enigma giornaliero condiviso o la modalità arcade da 3 minuti.
+            </p>
+          </div>
+          <div class="row">
+            <button class="btn btn-primary" type="button" onClick={() => navigate('/enigma')}>
+              <img src="/icons/enigma.svg" alt="" width="18" height="18" style="vertical-align:middle;margin-right:6px" />
+              Enigma del Giorno
+            </button>
+            <button class="btn btn-dark" type="button" onClick={() => navigate('/tempesta')}>
+              <img src="/icons/tempesta.svg" alt="" width="18" height="18" style="vertical-align:middle;margin-right:6px" />
+              Tempesta 3 min
+            </button>
+          </div>
         </section>
 
         <LiveStrip rooms={inCorso} />

@@ -11,7 +11,7 @@ export interface Handlers {
   onError(code: string): void;
   onStatus(status: ConnectionStatus): void;
   onGone(): void;
-  onEmote(from: Color, id: EmoteId): void;
+  onEmote(from: Color | 'spectator', id: EmoteId): void;
 }
 
 const MAX_BACKOFF = 4_000;
@@ -71,7 +71,7 @@ export class GameSocket {
           this.handlers.onError(String(message.code));
           return;
         case 'emote':
-          this.handlers.onEmote(message.from as Color, message.id as EmoteId);
+          this.handlers.onEmote(message.from as Color | 'spectator', message.id as EmoteId);
           return;
         default:
           return;

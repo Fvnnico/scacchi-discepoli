@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { banEvasionPaths } from '../shared/abilities/ban-evasion.ts';
 import { ABILITIES } from '../shared/abilities/index.ts';
 import { CHARACTERS } from '../shared/characters/index.ts';
-import { isEcoAbility, MAX_DRAWS_PER_PLAYER, type AbilityId, type AbilityPayload, type BaseAbilityId } from '../shared/discepoli-types.ts';
+import { decodeAction, isEcoAbility, MAX_DRAWS_PER_PLAYER, type AbilityId, type AbilityPayload, type BaseAbilityId } from '../shared/discepoli-types.ts';
 import { EMOTE_COOLDOWN_MS, type EmoteId } from '../shared/emotes.ts';
 import { makePgn } from '../shared/pgn.ts';
 import type { DraftView, GameView } from '../shared/protocol.ts';
@@ -13,10 +13,13 @@ import { getTheme } from '../shared/themes.ts';
 import type { Color, Played, Position } from '../shared/variant.ts';
 import { opposite, replay } from '../shared/variant.ts';
 import { getVariant, VARIANTS } from '../shared/variants.ts';
+import { evaluateGameAchievements, unlockAchievements } from './achievements.ts';
 import { gameUrl, navigate } from './app.tsx';
 import { AudioControl } from './audioControl.tsx';
 import { Board, type BoardTargeting, type Premove } from './board.tsx';
+import { BOT_LEVELS } from './bot/levels.ts';
 import { bot } from './bot/manager.ts';
+import { AbilityCallout, type CalloutData } from './callouts.tsx';
 import { CodexButton } from './codex.tsx';
 import { Confetti } from './confetti.tsx';
 import { EMOTE_META } from './emoteMeta.ts';
@@ -24,16 +27,21 @@ import { EmoteIcon, EmotePicker } from './emotes.tsx';
 import { capturedTrophies, materialValue, pieceIconUrl, ROLE_DISPLAY_ORDER } from './material.ts';
 import { GameSocket, type ConnectionStatus } from './net.ts';
 import { characterArtUrl, computeIdentities, pieceArtUrl, squaresChanged } from './pieceIdentity.ts';
+import { recordGameOutcome } from './profile.ts';
+import { RecapPanel } from './recap.tsx';
+import { downloadShareCard } from './shareCard.ts';
 import { EMOTE_POP, SoundPlayer } from './sound.ts';
 import {
   getBotConfig,
   getEmotesMuted,
   getName,
+  getReducedMotion,
   getToken,
   saveEmotesMuted,
   saveName,
   saveToken,
 } from './storage.ts';
+import { SpectatorVoteBar } from './spectatorVote.tsx';
 import { ERRORI, formatClock, NOME_ABILITA, NOME_RUOLO, nomeColore, risultato, tempoLabel } from './texts.ts';
 import { ThemePicker } from './themePicker.tsx';
 
@@ -283,7 +291,7 @@ const DraftScreen = ({ view, draft, io, tick, receivedAt, connected, onPick }: D
                 disabled={!cliccabile}
                 onClick={() => onPick(aid)}
               >
-                {proprietario ? badge : cliccabile ? 'Scegli' : 'In attesa…'}
+                {cliccabile ? 'Scegli' : proprietario ? badge : 'In attesa…'}
               </button>
             </article>
           );
@@ -361,8 +369,10 @@ export const GamePage = ({ id }: { id: string }) => {
   const [banOrigin, setBanOrigin] = useState<string | null>(null);
   const [banMid, setBanMid] = useState<string | null>(null);
   const [cardFly, setCardFly] = useState<{ aid: AbilityId; color: Color } | null>(null);
+  const [callout, setCallout] = useState<CalloutData | null>(null);
+  const [reducedMotion, setReducedMotion] = useState(() => getReducedMotion());
   const [emotesMuted, setEmotesMuted] = useState(() => getEmotesMuted());
-  const [incomingEmote, setIncomingEmote] = useState<{ id: EmoteId; at: number } | null>(null);
+  const [incomingEmote, setIncomingEmote] = useState<{ id: EmoteId; from: Color | 'spectator'; at: number } | null>(null);
   const [reviewIndex, setReviewIndex] = useState<number | null>(null);
   const [premove, setPremove] = useState<Premove | null>(null);
   const [cancelPremoveToken, setCancelPremoveToken] = useState(0);
@@ -415,10 +425,10 @@ export const GamePage = ({ id }: { id: string }) => {
       onError: (code) => setError(ERRORI[code] ?? 'Qualcosa non ha funzionato.'),
       onStatus: setStatus,
       onGone: () => setGone(true),
-      onEmote: (_from, emoteId) => {
+      onEmote: (from, emoteId) => {
         if (emotesMutedRef.current) return;
         sound.current.play(EMOTE_POP);
-        setIncomingEmote({ id: emoteId, at: Date.now() });
+        setIncomingEmote({ id: emoteId, from, at: Date.now() });
       },
     });
     socket.current = connection;
@@ -572,7 +582,16 @@ export const GamePage = ({ id }: { id: string }) => {
     }
     const etichetta = view.labels?.[count - 1];
     if (etichetta) {
-      sound.current.play(suoni.move);
+      const lastAction = decodeAction(view.moves[count - 1]!);
+      if (lastAction.kind === 'ability') {
+        const actorColor: Color = count % 2 === 1 ? 'white' : 'black';
+        sound.current.play(theme.abilitySounds[lastAction.id] ?? suoni.move);
+        if (!reducedMotion) {
+          setCallout({ id: Date.now(), abilityId: lastAction.id, color: actorColor });
+        }
+      } else {
+        sound.current.play(suoni.move);
+      }
       setToast(`⚡ ${etichetta}`);
       return;
     }
@@ -581,7 +600,50 @@ export const GamePage = ({ id }: { id: string }) => {
       return;
     }
     sound.current.play(suoni.move);
-  }, [view?.moves.length, view?.status, position, ultima, theme]);
+  }, [view?.moves.length, view?.status, position, ultima, theme, reducedMotion]);
+
+  useEffect(() => {
+    if (!callout) return;
+    const timer = window.setTimeout(() => setCallout(null), 1_600);
+    return () => window.clearTimeout(timer);
+  }, [callout]);
+
+  // Registra esito partita nel profilo locale e sblocca eventuali Traguardi del Codex (idempotente per gameId)
+  useEffect(() => {
+    if (!view || view.status !== 'ended' || !view.result || !io) return;
+    const outcome: 'win' | 'loss' | 'draw' =
+      view.result.winner === null ? 'draw' : view.result.winner === io ? 'win' : 'loss';
+    const abilitiesPlayed: AbilityId[] = [];
+    view.moves.forEach((raw, idx) => {
+      const mover: Color = idx % 2 === 0 ? 'white' : 'black';
+      if (mover !== io) return;
+      const action = decodeAction(raw);
+      if (action.kind === 'ability') abilitiesPlayed.push(action.id);
+    });
+    const botCfg = getBotConfig(view.id);
+    const { profile } = recordGameOutcome({
+      gameId: view.id,
+      variant: view.variant,
+      chaos: Boolean(view.chaos),
+      vsBot: botCfg !== null,
+      botLevel: botCfg?.level ?? null,
+      outcome,
+      abilitiesUsed: abilitiesPlayed,
+    });
+    const earned = evaluateGameAchievements({
+      won: outcome === 'win',
+      variant: view.variant,
+      chaos: Boolean(view.chaos),
+      vsBot: botCfg !== null,
+      botLevel: botCfg?.level ?? null,
+      maxBotLevel: BOT_LEVELS[BOT_LEVELS.length - 1]?.id ?? 4,
+      abilitiesPlayed,
+      drawsUsed: view.extra?.abilities[io]?.drawsUsed ?? 0,
+      profile,
+    });
+    const newly = unlockAchievements(earned);
+    if (newly.length > 0) sound.current.play(theme.sounds.start);
+  }, [view?.id, view?.status, view?.result, io]);
 
   useEffect(() => {
     if (!toast) return;
@@ -849,7 +911,7 @@ export const GamePage = ({ id }: { id: string }) => {
         <span class="wordmark small">Scacchi dei Discepoli</span>
         <div class="topbar-actions">
           <ThemePicker />
-          <AudioControl sound={sound.current} />
+          <AudioControl sound={sound.current} onReducedMotionChange={setReducedMotion} />
           {view.variant === 'discepoli' ? <CodexButton /> : null}
           <button class="ghost" type="button" onClick={() => setFlipped((value) => !value)} aria-label="Gira la scacchiera">
             ⇅
@@ -885,7 +947,7 @@ export const GamePage = ({ id }: { id: string }) => {
         </div>
       ) : null}
 
-      {view.result && view.result.winner === io ? <Confetti /> : null}
+      {view.result && view.result.winner === io && !reducedMotion ? <Confetti /> : null}
 
       {view.status === 'draft' && view.draft ? (
         <main class="game is-draft">
@@ -922,12 +984,16 @@ export const GamePage = ({ id }: { id: string }) => {
             pensa={contro_bot && botPensa && view.you !== (orientamento === 'white' ? 'black' : 'white')}
           />
           {incomingEmote ? (
-            <div class="emote-bubble" aria-live="polite">
+            <div class={`emote-bubble ${incomingEmote.from === 'spectator' ? 'is-spectator' : ''}`} aria-live="polite">
               <EmoteIcon id={incomingEmote.id} />
-              <span>{EMOTE_META[incomingEmote.id].label}</span>
+              <span>
+                {incomingEmote.from === 'spectator' ? 'Pubblico · ' : ''}
+                {EMOTE_META[incomingEmote.id].label}
+              </span>
             </div>
           ) : null}
-          {cardFly ? (
+          <AbilityCallout callout={callout} reducedMotion={reducedMotion} />
+          {cardFly && !reducedMotion ? (
             <div class={`card-fly is-${cardFly.color}`} aria-hidden="true">
               <span class="card-fly-name">{NOME_ABILITA[cardFly.aid]}</span>
             </div>
@@ -1085,19 +1151,40 @@ export const GamePage = ({ id }: { id: string }) => {
                 <button
                   class="ghost-button"
                   type="button"
+                  data-testid="share-card-btn"
+                  onClick={() => downloadShareCard(view, gioco!.positions[liveIndex]!.fen)}
+                >
+                  <img src="/icons/condividi.svg" alt="" width="15" height="15" style="vertical-align:middle;margin-right:5px" />
+                  Cartolina PNG
+                </button>
+                <button
+                  class="ghost-button"
+                  type="button"
                   onClick={async () => {
-                    setCopied(await copiaTesto(pgn()));
-                    setError(copied ? null : 'Copia non disponibile: scarica il PGN.');
+                    const ok = await copiaTesto(pgn());
+                    setCopied(ok);
+                    setError(ok ? null : 'Copia non disponibile: scarica il PGN.');
                   }}
                 >
-                  Copia il PGN
+                  {copied ? 'PGN copiato' : 'Copia il PGN'}
                 </button>
                 <a class="ghost-button" href={`data:text/plain;charset=utf-8,${encodeURIComponent(pgn())}`} download={`scacchi-${id}.pgn`}>
                   Scarica il PGN
                 </a>
               </div>
+              {gioco ? (
+                <RecapPanel
+                  gameId={view.id}
+                  positions={gioco.positions}
+                  moves={view.moves}
+                  plays={gioco.plays}
+                  onJumpToPly={vaiA}
+                />
+              ) : null}
             </div>
           ) : null}
+
+          <SpectatorVoteBar view={view} onVote={(pick) => invia({ t: 'spectator_vote', pick })} />
 
           {offrePatta ? (
             <div class="card offer">
@@ -1202,10 +1289,10 @@ export const GamePage = ({ id }: { id: string }) => {
             )}
           </div>
 
-          {io ? (
+          {io || view.status !== 'ended' ? (
             <div class="card emote-panel">
               <div class="emote-panel-head">
-                <span class="label">Reazioni rapide</span>
+                <span class="label">{io ? 'Reazioni rapide' : 'Tifo dal pubblico'}</span>
                 <button
                   class="ghost"
                   type="button"
@@ -1216,7 +1303,13 @@ export const GamePage = ({ id }: { id: string }) => {
                     saveEmotesMuted(next);
                   }}
                 >
-                  {emotesMuted ? 'Reazioni avversario silenziate' : 'Silenzia le reazioni dell’avversario'}
+                  {emotesMuted
+                    ? io
+                      ? 'Reazioni avversario silenziate'
+                      : 'Reazioni silenziate'
+                    : io
+                      ? 'Silenzia le reazioni dell’avversario'
+                      : 'Silenzia le reazioni'}
                 </button>
               </div>
               <EmotePicker cooldownMs={EMOTE_COOLDOWN_MS} onSend={(emoteId) => invia({ t: 'emote', id: emoteId })} />

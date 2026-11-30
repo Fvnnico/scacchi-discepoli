@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ABILITIES } from '../shared/abilities/index.ts';
 import { CHARACTERS } from '../shared/characters/index.ts';
 import { MAX_DRAWS_PER_PLAYER } from '../shared/discepoli-types.ts';
+import { ACHIEVEMENTS, getUnlockedAchievements } from './achievements.ts';
 import { characterArtUrl } from './pieceIdentity.ts';
 import { NOME_ABILITA, NOME_RUOLO } from './texts.ts';
 
@@ -28,6 +29,9 @@ export const CodexButton = ({ class: cls = 'ghost' }: { class?: string }) => {
 
 const CodexDialog = ({ onClose }: { onClose(): void }) => {
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [tab, setTab] = useState<'regole' | 'traguardi'>('regole');
+  const unlocked = getUnlockedAchievements();
+  const unlockedCount = Object.keys(unlocked).length;
   useLayoutEffect(() => {
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
@@ -41,43 +45,82 @@ const CodexDialog = ({ onClose }: { onClose(): void }) => {
       <div class="codex" role="dialog" aria-modal="true" aria-label="Codex dei Discepoli">
         <header class="codex-head">
           <h2>Codex dei Discepoli</h2>
+          <div class="codex-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'regole'}
+              class={tab === 'regole' ? 'chip is-on' : 'chip'}
+              onClick={() => setTab('regole')}
+            >
+              Regole e Discepoli
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'traguardi'}
+              class={tab === 'traguardi' ? 'chip is-on' : 'chip'}
+              onClick={() => setTab('traguardi')}
+            >
+              Traguardi ({unlockedCount}/{ACHIEVEMENTS.length})
+            </button>
+          </div>
           <button ref={closeRef} class="ghost" type="button" onClick={onClose} aria-label="Chiudi il Codex">
             ✕
           </button>
         </header>
         <div class="codex-body">
-          <section class="codex-rules">
-            <h3>Regole</h3>
-            <ul>
-              {REGOLE.map((r) => (
-                <li key={r.titolo}>
-                  <b>{r.titolo}.</b> {r.testo}
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section>
-            <h3>I 9 personaggi</h3>
-            <div class="codex-grid">
-              {Object.values(CHARACTERS).map((c) => {
-                const nome = c.nameByColor ? `${c.nameByColor.white} / ${c.nameByColor.black}` : c.name;
-                return (
-                  <article class="codex-card" key={c.id}>
-                    <div class="portrait">
-                      <img src={characterArtUrl('white', c.role, c.pair)} alt="" />
+          {tab === 'traguardi' ? (
+            <section>
+              <h3>Sigilli sbloccabili ({unlockedCount}/{ACHIEVEMENTS.length})</h3>
+              <div class="badge-grid">
+                {ACHIEVEMENTS.map((a) => (
+                  <article class={`badge-card ${unlocked[a.id] ? 'is-unlocked' : 'is-locked'}`} key={a.id}>
+                    <img src={a.badgeUrl} alt="" width="48" height="48" loading="lazy" />
+                    <div>
+                      <p class="badge-title">{a.title}</p>
+                      <p class="badge-desc">{a.description}</p>
                     </div>
-                    <p class="name">{nome}</p>
-                    <p class="role">{NOME_RUOLO[c.role] ?? c.role}</p>
-                    {c.abilityIds.map((aid) => (
-                      <p class="ability" key={aid}>
-                        <b>{NOME_ABILITA[aid]}:</b> {ABILITIES[aid]?.text}
-                      </p>
-                    ))}
                   </article>
-                );
-              })}
-            </div>
-          </section>
+                ))}
+              </div>
+            </section>
+          ) : (
+            <>
+              <section class="codex-rules">
+                <h3>Regole</h3>
+                <ul>
+                  {REGOLE.map((r) => (
+                    <li key={r.titolo}>
+                      <b>{r.titolo}.</b> {r.testo}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+              <section>
+                <h3>I 9 personaggi (18 abilità)</h3>
+                <div class="codex-grid">
+                  {Object.values(CHARACTERS).map((c) => {
+                    const nome = c.nameByColor ? `${c.nameByColor.white} / ${c.nameByColor.black}` : c.name;
+                    return (
+                      <article class="codex-card" key={c.id}>
+                        <div class="portrait">
+                          <img src={characterArtUrl('white', c.role, c.pair)} alt="" />
+                        </div>
+                        <p class="name">{nome}</p>
+                        <p class="role">{NOME_RUOLO[c.role] ?? c.role}</p>
+                        {c.abilityIds.map((aid) => (
+                          <p class="ability" key={aid}>
+                            <b>{NOME_ABILITA[aid]}:</b> {ABILITIES[aid]?.text}
+                          </p>
+                        ))}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            </>
+          )}
         </div>
       </div>
     </div>

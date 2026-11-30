@@ -1,16 +1,25 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { SoundPlayer } from './sound.ts';
-import { getAudioMuted, getAudioVolume, saveAudioMuted, saveAudioVolume } from './storage.ts';
+import {
+  getAudioMuted,
+  getAudioVolume,
+  getReducedMotion,
+  saveAudioMuted,
+  saveAudioVolume,
+  saveReducedMotion,
+} from './storage.ts';
 
 interface Props {
   sound: SoundPlayer;
+  onReducedMotionChange?: (enabled: boolean) => void;
 }
 
-/** Interruttore audio on/off e volume, salvati in localStorage e applicati subito al player passato. */
-export const AudioControl = ({ sound }: Props) => {
+/** Interruttore audio on/off, volume e Animazioni ridotte, salvati in localStorage. */
+export const AudioControl = ({ sound, onReducedMotionChange }: Props) => {
   const [open, setOpen] = useState(false);
   const [muted, setMuted] = useState(() => getAudioMuted());
   const [volume, setVolume] = useState(() => getAudioVolume());
+  const [reducedMotion, setReducedMotion] = useState(() => getReducedMotion());
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -78,6 +87,19 @@ export const AudioControl = ({ sound }: Props) => {
               aria-label="Volume"
               onInput={(event) => changeVolume(Number((event.target as HTMLInputElement).value))}
             />
+          </label>
+          <label class="field reduced-motion-toggle">
+            <input
+              type="checkbox"
+              checked={reducedMotion}
+              onChange={(event) => {
+                const next = (event.target as HTMLInputElement).checked;
+                setReducedMotion(next);
+                saveReducedMotion(next);
+                onReducedMotionChange?.(next);
+              }}
+            />
+            <span>Animazioni ridotte</span>
           </label>
         </div>
       ) : null}

@@ -67,12 +67,20 @@ export interface SeriesScoreView {
   draws: number;
 }
 
+export interface SpectatorPredictionsView {
+  white: number;
+  black: number;
+  mine?: Color;
+}
+
 export interface GameView {
   id: string;
   /** Modificatore Caos della partita (se la modalità è attiva): annunciato a inizio partita e mostrato in un badge. */
   chaos?: ChaosId;
   /** Modalità di bozza (Discepoli): 'classica' (default) o 'pozzo'. */
   draftMode?: DraftMode;
+  /** Pronostici live degli spettatori. */
+  predictions?: SpectatorPredictionsView;
   variant: string;
   theme: string;
   tc: { id: string; initialMs: number | null; incrementMs: number };
@@ -121,6 +129,7 @@ export type ClientMessage =
   | { t: 'rematch'; a: Answer }
   | { t: 'claim' }
   | { t: 'emote'; id: EmoteId }
+  | { t: 'spectator_vote'; pick: Color }
   | { t: 'ping' };
 
 export type ServerMessage =
@@ -128,7 +137,7 @@ export type ServerMessage =
   | { t: 'joined'; token: string; color: Color }
   | { t: 'moveTo'; id: string; token: string }
   | { t: 'error'; code: string }
-  | { t: 'emote'; from: Color; id: EmoteId }
+  | { t: 'emote'; from: Color | 'spectator'; id: EmoteId }
   | { t: 'pong' };
 
 export interface CreateGameRequest {

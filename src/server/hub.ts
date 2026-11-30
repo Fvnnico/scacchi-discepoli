@@ -99,6 +99,8 @@ const parse = (raw: string): ClientMessage | null => {
       return { t: 'claim' };
     case 'emote':
       return isEmoteId(message.id) ? { t: 'emote', id: message.id } : null;
+    case 'spectator_vote':
+      return message.pick === 'white' || message.pick === 'black' ? { t: 'spectator_vote', pick: message.pick } : null;
     case 'ping':
       return { t: 'ping' };
     default:
@@ -108,6 +110,7 @@ const parse = (raw: string): ClientMessage | null => {
 
 export class Hub {
   private readonly rooms = new Map<string, Set<Client>>();
+  private readonly spectatorVotes = new Map<string, Map<WebSocket, Color>>();
 
   private readonly store: Store;
   private readonly now: () => number;
@@ -184,6 +187,9 @@ export class Hub {
       if (client.color) {
         client.game.detach(client.color, this.now());
         this.broadcast(client.game);
+      } else if (client.game.status() !== 'ended') {
+        const votes = this.spectatorVotes.get(gameId);
+        if (votes?.delete(ws)) this.broadcast(client.game);
       }
     });
   }
@@ -224,6 +230,28 @@ export class Hub {
         game.attach(color);
         send(client.ws, { t: 'joined', token, color });
         this.broadcast(game);
+        return;
+      }
+      case 'spectator_vote': {
+        if (client.color) {
+          send(client.ws, { t: 'error', code: 'gia_in_partita' });
+          return;
+        }
+        if (game.status() === 'ended') {
+          send(client.ws, { t: 'error', code: 'partita_finita' });
+          return;
+        }
+        let votes = this.spectatorVotes.get(game.id);
+        if (!votes) {
+          votes = new Map();
+          this.spectatorVotes.set(game.id, votes);
+        }
+        votes.set(client.ws, message.pick);
+        this.broadcast(game);
+        return;
+      }
+      case 'emote': {
+        this.handleEmote(client, message.id);
         return;
       }
       default:
@@ -268,9 +296,6 @@ export class Hub {
       case 'claim':
         error = game.claim(color, now);
         break;
-      case 'emote':
-        this.handleEmote(client, message.id);
-        return;
       default:
         error = 'messaggio_non_valido';
     }
@@ -307,6 +332,7 @@ export class Hub {
         visibility: game.visibility,
         // Rivincita Caos: modificatore sempre nuovo, così ogni partita della serie è fresca.
         chaos: game.chaos ? pickChaosModifier() : null,
+        draftMode: game.draftMode,
       });
       const series = applyResultToSeries(
         {
@@ -371,15 +397,27 @@ export class Hub {
 
   /** Trasmette una reazione rapida agli altri in stanza, con un raffreddamento per connessione. */
   private handleEmote(client: Client, id: EmoteId): void {
-    const color = client.color;
-    if (!color) return;
+    const from: Color | 'spectator' = client.color ?? 'spectator';
     if (!client.emoteHits.allow('emote', this.now())) {
       send(client.ws, { t: 'error', code: 'emote_troppo_presto' });
       return;
     }
     for (const other of this.rooms.get(client.game.id) ?? []) {
-      if (other !== client) send(other.ws, { t: 'emote', from: color, id });
+      if (other !== client) send(other.ws, { t: 'emote', from, id });
     }
+  }
+
+  private predictionsFor(game: Game, ws: WebSocket): { white: number; black: number; mine?: Color } | undefined {
+    const votes = this.spectatorVotes.get(game.id);
+    if (!votes || votes.size === 0) return undefined;
+    let white = 0;
+    let black = 0;
+    for (const pick of votes.values()) {
+      if (pick === 'white') white += 1;
+      else black += 1;
+    }
+    const mine = votes.get(ws);
+    return mine ? { white, black, mine } : { white, black };
   }
 
   private socketOf(game: Game, color: Color): WebSocket | null {
@@ -388,13 +426,17 @@ export class Hub {
   }
 
   private sendState(client: Client): void {
-    send(client.ws, { t: 'state', game: client.game.viewFor(client.color, this.now()) });
+    const view = client.game.viewFor(client.color, this.now());
+    const predictions = this.predictionsFor(client.game, client.ws);
+    send(client.ws, { t: 'state', game: predictions ? { ...view, predictions } : view });
   }
 
   broadcast(game: Game): void {
     const now = this.now();
     for (const client of this.rooms.get(game.id) ?? []) {
-      send(client.ws, { t: 'state', game: game.viewFor(client.color, now) });
+      const view = game.viewFor(client.color, now);
+      const predictions = this.predictionsFor(game, client.ws);
+      send(client.ws, { t: 'state', game: predictions ? { ...view, predictions } : view });
     }
   }
 

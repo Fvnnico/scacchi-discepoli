@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
+import { AchievementToastHost } from './achievementToast.tsx';
 import { GamePage } from './game.tsx';
 import { Home } from './home.tsx';
 import { Lobby } from './lobby.tsx';
 import { Play } from './play.tsx';
+import { ProfilePage } from './profilePage.tsx';
+import { PuzzlesPage } from './puzzles.tsx';
+import { applyReducedMotion, getReducedMotion } from './storage.ts';
 
 export const GAME_PATH = /^\/partita\/([23456789a-z]{9})$/;
 
@@ -14,18 +18,28 @@ export const navigate = (path: string): void => {
 export const App = () => {
   const [path, setPath] = useState(location.pathname);
   useEffect(() => {
+    applyReducedMotion(getReducedMotion());
     const onChange = () => setPath(location.pathname);
     window.addEventListener('popstate', onChange);
     return () => window.removeEventListener('popstate', onChange);
   }, []);
 
   const match = GAME_PATH.exec(path);
-  if (match) return <GamePage key={match[1]} id={match[1]!} />;
-  if (path === '/lobby') return <Lobby />;
-  // path è solo location.pathname: una query string come ?modo=bot non lo tocca,
-  // la legge Play direttamente da location.search.
-  if (path === '/gioca') return <Play />;
-  return <Home />;
+  let page;
+  if (match) page = <GamePage key={match[1]} id={match[1]!} />;
+  else if (path === '/lobby') page = <Lobby />;
+  else if (path === '/gioca') page = <Play />;
+  else if (path === '/enigma') page = <PuzzlesPage initialMode="daily" />;
+  else if (path === '/tempesta') page = <PuzzlesPage initialMode="storm" />;
+  else if (path === '/profilo') page = <ProfilePage />;
+  else page = <Home />;
+
+  return (
+    <>
+      {page}
+      <AchievementToastHost />
+    </>
+  );
 };
 
 export const gameUrl = (id: string): string => `${location.origin}/partita/${id}`;
