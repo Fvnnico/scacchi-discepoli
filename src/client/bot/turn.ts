@@ -1,6 +1,7 @@
 import type { ClientMessage, GameView } from '../../shared/protocol.ts';
 import type { Color } from '../../shared/variant.ts';
-import { chooseBotAction, pickDraftAbility, type Rng } from './heuristic.ts';
+import { chooseDraftPick } from '../../shared/bot/euristica-carte.ts';
+import { chooseBotAction, type Rng } from './heuristic.ts';
 import type { BotLevel } from './levels.ts';
 import type { SearchEngine } from './uci.ts';
 import { positionFromView } from './viewPosition.ts';
@@ -26,8 +27,10 @@ export const planBotTurn = async (
 ): Promise<ClientMessage | null> => {
   if (view.status === 'draft' && view.draft) {
     if (view.draft.turn !== color) return null;
-    const id = pickDraftAbility(view.draft.available, rng);
-    return id ? { t: 'draftPick', id } : null;
+    if (view.draft.available.length === 0) return null;
+    const other: Color = color === 'white' ? 'black' : 'white';
+    const id = chooseDraftPick(view.draft.available, view.draft.chosen[color], view.draft.chosen[other], rng);
+    return { t: 'draftPick', id };
   }
   if (view.status === 'ended') {
     return view.rematch.offeredBy !== null && view.rematch.offeredBy !== color ? { t: 'rematch', a: 'accept' } : null;

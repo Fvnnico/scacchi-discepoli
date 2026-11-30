@@ -1,6 +1,7 @@
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import type { Role } from 'chessops/types';
+import { bestCardOption } from '../../shared/bot/euristica-carte.ts';
 import { banEvasionPaths } from '../../shared/abilities/ban-evasion.ts';
 import type { AbilityId, AbilityPayload } from '../../shared/discepoli-types.ts';
 import type { Color, Position } from '../../shared/variant.ts';
@@ -201,7 +202,12 @@ const pickAbility = async (
       fast: materialBalance(played.position.fen, color) + (played.position.isCheck ? 40 : 0) + rng() * 10,
     });
   }
-  if (scored.length === 0 || baseScore === null) return null;
+  if (baseScore === null) {
+    // Stockfish non può valutare (posizione irregolare o nessun punteggio): ripiego sull'euristica delle carte.
+    const fallback = bestCardOption(position);
+    return fallback ? { kind: 'ability', id: fallback.id, payload: fallback.payload } : null;
+  }
+  if (scored.length === 0) return null;
 
   // pre-selezione economica: i migliori 3 per carta, poi i migliori in assoluto
   const perCard = new Map<AbilityId, number>();
