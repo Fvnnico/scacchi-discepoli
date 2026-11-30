@@ -51,6 +51,7 @@ export const CreateForm = () => {
   const [tc, setTc] = useState('5+3');
   const [variant, setVariant] = useState(VARIANTS[0]!.id);
   const [visibility, setVisibility] = useState<VisibilitaScelta>(visibilitaDiDefault(VARIANTS[0]!.id));
+  const [caos, setCaos] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,7 +74,7 @@ export const CreateForm = () => {
       const response = await fetch('/api/partite', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: nome, color, tc, variant, visibility }),
+        body: JSON.stringify({ name: nome, color, tc, variant, visibility, chaos: variant === 'discepoli' && caos }),
       });
       if (!response.ok) {
         setError(ERRORI.troppe_partite ?? 'Non riesco a creare la partita.');
@@ -152,6 +153,13 @@ export const CreateForm = () => {
           ))}
         </div>
       </fieldset>
+
+      {variant === 'discepoli' ? (
+        <label class="field chaos-toggle">
+          <input type="checkbox" checked={caos} onChange={(event) => setCaos((event.target as HTMLInputElement).checked)} />
+          <span> Modalità Caos: un modificatore casuale per partita</span>
+        </label>
+      ) : null}
 
       <fieldset class="field">
         <legend class="label">Visibilità</legend>

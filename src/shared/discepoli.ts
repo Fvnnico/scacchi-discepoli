@@ -155,6 +155,12 @@ class DiscepoliPosition implements Position {
     return new DiscepoliPosition(this.pos, extraDraft, this.lenientHands);
   }
 
+  grantCard(color: Color, id: AbilityId): Position {
+    const extraDraft = cloneExtra(this.extraState);
+    extraDraft.abilities[color].hand.push(id);
+    return new DiscepoliPosition(this.pos, extraDraft, this.lenientHands);
+  }
+
   withLenientHands(): Position {
     return new DiscepoliPosition(this.pos, this.extraState, true);
   }

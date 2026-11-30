@@ -1,3 +1,4 @@
+import type { ChaosId } from './caos.ts';
 import type { AbilityId, AbilityPayload, DiscepoliExtraState } from './discepoli-types.ts';
 import type { EmoteId } from './emotes.ts';
 import type { Color } from './variant.ts';
@@ -60,6 +61,8 @@ export interface SeriesScoreView {
 
 export interface GameView {
   id: string;
+  /** Modificatore Caos della partita (se la modalità è attiva): annunciato a inizio partita e mostrato in un badge. */
+  chaos?: ChaosId;
   variant: string;
   theme: string;
   tc: { id: string; initialMs: number | null; incrementMs: number };
@@ -125,6 +128,8 @@ export interface CreateGameRequest {
   variant: string;
   /** Opzionale: se assente, pubblica per Discepoli (è la vetrina del sito) e privata per Classica. */
   visibility?: Visibility;
+  /** Modalità Caos (solo Discepoli): un modificatore casuale per partita. */
+  chaos?: boolean;
 }
 
 export interface CreateGameResponse {
