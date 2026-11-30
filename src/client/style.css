@@ -2231,6 +2231,17 @@ legend.label {
   }
 }
 
+.banner.is-chaos {
+  background: color-mix(in srgb, var(--accent, #c9a227) 22%, transparent);
+  border: 1px solid var(--accent, #c9a227);
+}
+.chaos-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
 /* Partita contro il bot */
 .bot-form {
   margin-top: 24px;

@@ -1,4 +1,6 @@
 import { ABILITIES } from '../shared/abilities/index.ts';
+import type { ChaosId } from '../shared/caos.ts';
+import { checkDrawCount, extraDrawTriggers, fixedBonusCards } from '../shared/caos.ts';
 import { decodeAction, encodeAbilityAction } from '../shared/discepoli-types.ts';
 import type { AbilityId, AbilityPayload } from '../shared/discepoli-types.ts';
 import { automaticOutcome } from '../shared/rules.ts';
@@ -54,6 +56,12 @@ export interface GameSnapshot {
   draftDeadline: number | null;
   /** Carta pescata per scacco ad ogni semimossa (null se quella mossa non ha dato scacco), parallelo a moves. */
   draws: (AbilityId | null)[];
+  /** Modificatore Caos della partita (null = partita normale). */
+  chaos?: ChaosId | null;
+  /** Carte extra assegnate a fine bozza dal Caos (mano-piu-uno / ronin-gratis). */
+  bonusCards?: Record<Color, AbilityId[]>;
+  /** Carte pescate oltre alla prima nella stessa semimossa (Caos), parallelo a moves. */
+  drawsMore?: AbilityId[][];
 }
 
 export type ActionError = string;
@@ -69,6 +77,13 @@ export class Game {
   readonly createdAt: number;
   readonly tc: TimeControl;
   readonly variant: Variant;
+  readonly chaos: ChaosId | null;
+  /** Carte extra di fine bozza (Caos). Fissate una volta sola, poi riapplicate tali e quali nel restore. */
+  bonusCards: Record<Color, AbilityId[]> = { white: [], black: [] };
+  /** Carte pescate oltre alla prima, per semimossa (Caos). */
+  drawsMore: AbilityId[][] = [];
+  /** Se la semimossa era una cattura, parallelo a moves (serve a Primo sangue). */
+  private captureLog: boolean[] = [];
 
   updatedAt: number;
   positions: Position[];
@@ -109,6 +124,7 @@ export class Game {
     visibility?: Visibility;
     createdAt: number;
     rng?: () => number;
+    chaos?: ChaosId | null;
   }) {
     const variant = getVariant(params.variantId);
     const tc = getTimeControl(params.tcId);
@@ -126,6 +142,7 @@ export class Game {
     this.rng = params.rng ?? Math.random;
     const initial = variant.initial();
     this.needsDraft = typeof initial.withChosenAbilities === 'function';
+    this.chaos = this.needsDraft ? (params.chaos ?? null) : null;
     this.positions = [initial];
     this.clocks = { white: tc.initialMs, black: tc.initialMs };
   }
@@ -139,7 +156,12 @@ export class Game {
       // snapshot.visibility manca nelle partite salvate prima di questo campo.
       visibility: snapshot.visibility ?? (snapshot.variant === 'discepoli' ? 'public' : 'private'),
       createdAt: snapshot.createdAt,
+      chaos: snapshot.chaos ?? null,
     });
+    game.bonusCards = {
+      white: [...(snapshot.bonusCards?.white ?? [])],
+      black: [...(snapshot.bonusCards?.black ?? [])],
+    };
     game.draftChosen = { white: [...snapshot.draftChosen.white], black: [...snapshot.draftChosen.black] };
     game.draftIndex = snapshot.draftIndex;
     game.draftDeadline = snapshot.draftDeadline;
@@ -155,7 +177,11 @@ export class Game {
       // Le pescate reali (decise dalla rng al momento del gioco) sono riapplicate qui
       // tali e quali, senza richiamare la rng: evita ogni dubbio sull'ordine delle chiamate.
       const drawn = draws[i] ?? null;
-      const resultPosition = drawn && played.position.drawCard ? (played.position.drawCard(actingColor, drawn) ?? played.position) : played.position;
+      const more = snapshot.drawsMore?.[i] ?? [];
+      let resultPosition = played.position;
+      for (const card of drawn ? [drawn, ...more] : []) resultPosition = resultPosition.drawCard?.(actingColor, card) ?? resultPosition;
+      game.drawsMore.push([...more]);
+      game.captureLog.push(played.capture);
       game.positions.push(resultPosition);
       game.moves.push(action.kind === 'move' ? played.uci : raw);
       game.sans.push(played.san);
@@ -199,6 +225,9 @@ export class Game {
       draftIndex: this.draftIndex,
       draftDeadline: this.draftDeadline,
       draws: [...this.draws],
+      chaos: this.chaos,
+      bonusCards: { white: [...this.bonusCards.white], black: [...this.bonusCards.black] },
+      drawsMore: this.drawsMore.map((list) => [...list]),
     };
   }
 
@@ -305,8 +334,11 @@ export class Game {
     this.draftDeadline = now + DRAFT_PICK_MS;
   }
 
-  draftAvailable(): AbilityId[] {
-    const taken = new Set<AbilityId>([...this.draftChosen.white, ...this.draftChosen.black]);
+  /** Abilità ancora scegliibili da `color` (default: chi deve scegliere ora). Con Caos 'doppioni' si può copiare l'avversario. */
+  draftAvailable(color: Color = DRAFT_ORDER[Math.min(this.draftIndex, DRAFT_ORDER.length - 1)]!): AbilityId[] {
+    const taken = new Set<AbilityId>(
+      this.chaos === 'doppioni' ? this.draftChosen[color] : [...this.draftChosen.white, ...this.draftChosen.black],
+    );
     return ALL_ABILITY_IDS.filter((id) => !taken.has(id));
   }
 
@@ -328,10 +360,23 @@ export class Game {
     let initial = this.positions[0]!;
     initial = withChosenAbilities.call(initial, 'white', this.draftChosen.white);
     initial = withChosenAbilities.call(initial, 'black', this.draftChosen.black);
+    for (const side of ['white', 'black'] as const) {
+      for (const card of this.bonusCards[side]) initial = initial.grantCard?.(side, card) ?? initial;
+    }
     this.positions[0] = initial;
   }
 
+  /** Decide una volta sola le carte extra di inizio partita del modificatore Caos. */
+  private rollBonusCards(): void {
+    for (const side of ['white', 'black'] as const) {
+      const cards = [...fixedBonusCards(this.chaos)];
+      if (this.chaos === 'mano-piu-uno') cards.push(ALL_ABILITY_IDS[Math.floor(this.rng() * ALL_ABILITY_IDS.length)]!);
+      this.bonusCards[side] = cards;
+    }
+  }
+
   private finishDraft(now: number): void {
+    this.rollBonusCards();
     this.applyDraftChoices();
     this.startClockIfReady(now);
   }
@@ -340,7 +385,7 @@ export class Game {
     this.settleDraft(now);
     if (this.status() !== 'draft') return 'bozza_non_attiva';
     if (DRAFT_ORDER[this.draftIndex] !== color) return 'non_e_il_tuo_turno';
-    if (!this.draftAvailable().includes(id)) return 'abilita_non_disponibile';
+    if (!this.draftAvailable(color).includes(id)) return 'abilita_non_disponibile';
     this.commitDraftPick(id, now);
     this.updatedAt = now;
     return null;
@@ -350,7 +395,7 @@ export class Game {
   settleDraft(now: number): boolean {
     if (this.status() !== 'draft') return false;
     if (this.draftDeadline === null || now < this.draftDeadline) return false;
-    const pool = this.draftAvailable();
+    const pool = this.draftAvailable(DRAFT_ORDER[this.draftIndex]!);
     const pick = pool[Math.floor(Math.random() * pool.length)]!;
     this.commitDraftPick(pick, now);
     this.updatedAt = now;
@@ -385,8 +430,10 @@ export class Game {
     const spent = this.elapsed(now);
     const clock = this.clocks[color];
     if (clock !== null) this.clocks[color] = Math.max(0, clock - spent) + this.tc.incrementMs;
-    const { position: resultPosition, drawn } = this.applyCheckDraw(played.position, color);
+    const { position: resultPosition, drawn, more } = this.applyCheckDraw(played.position, color, played.uci.slice(2, 4), played.capture);
     this.positions.push(resultPosition);
+    this.drawsMore.push(more);
+    this.captureLog.push(played.capture);
     this.moves.push(played.uci);
     this.sans.push(played.san);
     this.labels.push(played.label ?? null);
@@ -411,8 +458,10 @@ export class Game {
     const spent = this.elapsed(now);
     const clock = this.clocks[color];
     if (clock !== null) this.clocks[color] = Math.max(0, clock - spent) + this.tc.incrementMs;
-    const { position: resultPosition, drawn } = this.applyCheckDraw(played.position, color);
+    const { position: resultPosition, drawn, more } = this.applyCheckDraw(played.position, color, null, false);
     this.positions.push(resultPosition);
+    this.drawsMore.push(more);
+    this.captureLog.push(false);
     this.moves.push(encodeAbilityAction(id, payload));
     this.sans.push(played.san);
     this.labels.push(played.label ?? null);
@@ -431,12 +480,31 @@ export class Game {
    * messo l'avversario sotto scacco (anche con un'abilità; lo scacco doppio
    * conta comunque come un solo scacco), finché non ha esaurito le pescate.
    */
-  private applyCheckDraw(position: Position, color: Color): { position: Position; drawn: AbilityId | null } {
-    if (!position.isCheck || !position.drawCard) return { position, drawn: null };
-    const id = ALL_ABILITY_IDS[Math.floor(this.rng() * ALL_ABILITY_IDS.length)]!;
-    const next = position.drawCard(color, id);
-    if (!next) return { position, drawn: null };
-    return { position: next, drawn: id };
+  private applyCheckDraw(
+    position: Position,
+    color: Color,
+    to: string | null,
+    capture: boolean,
+  ): { position: Position; drawn: AbilityId | null; more: AbilityId[] } {
+    if (!position.drawCard) return { position, drawn: null, more: [] };
+    // moves.length = semimosse già giocate prima di questa (il bianco gioca le pari).
+    const ply = this.moves.length;
+    let earlierCapture = false;
+    for (let i = color === 'white' ? 0 : 1; i < ply; i += 2) if (this.captureLog[i]) earlierCapture = true;
+    const ownMoveNumber = Math.floor(ply / 2) + 1;
+    const count =
+      (position.isCheck ? checkDrawCount(this.chaos) : 0) +
+      extraDrawTriggers(this.chaos, { to, capture, firstCapture: capture && !earlierCapture, ownMoveNumber });
+    const cards: AbilityId[] = [];
+    let current = position;
+    for (let i = 0; i < count; i += 1) {
+      const id = ALL_ABILITY_IDS[Math.floor(this.rng() * ALL_ABILITY_IDS.length)]!;
+      const next = current.drawCard?.(color, id) ?? null; // null a MAX_DRAWS_PER_PLAYER: il tetto resta valido
+      if (!next) break;
+      current = next;
+      cards.push(id);
+    }
+    return { position: current, drawn: cards[0] ?? null, more: cards.slice(1) };
   }
 
   private repetitions(): number {
@@ -492,6 +560,8 @@ export class Game {
     this.sans.pop();
     this.labels.pop();
     this.draws.pop();
+    this.drawsMore.pop();
+    this.captureLog.pop();
     this.positions.pop();
     this.drawOffer = null;
     this.runningSince = now;
@@ -599,6 +669,7 @@ export class Game {
       claimInMs: this.claimInMs(color, now),
       createdAt: this.createdAt,
       labels: [...this.labels],
+      chaos: this.chaos ?? undefined,
       extra: this.extraViewFor(color),
       draft:
         status === 'draft'

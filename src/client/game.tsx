@@ -1,3 +1,4 @@
+import { chaosInfo } from '../shared/caos.ts';
 import type { Role } from 'chessops/types';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { banEvasionPaths } from '../shared/abilities/ban-evasion.ts';
@@ -227,7 +228,7 @@ const DraftScreen = ({ view, draft, io, tick, connected, onPick }: DraftScreenPr
           return (
             <article
               key={aid}
-              class={`card draft-card ${proprietario ? `is-taken is-${proprietario}` : cliccabile ? 'is-pickable' : 'is-waiting'}`}
+              class={`card draft-card ${proprietario && !cliccabile ? `is-taken is-${proprietario}` : cliccabile ? 'is-pickable' : 'is-waiting'}`}
             >
               {badge ? <span class={`draft-badge is-${proprietario}`}>{badge}</span> : null}
               {personaggio ? (
@@ -769,6 +770,11 @@ export const GamePage = ({ id }: { id: string }) => {
       {status !== 'open' ? <div class="banner">{ERRORI.connessione}</div> : null}
       {error ? <div class="banner is-error">{error}</div> : null}
       {toast ? <div class="banner is-toast">{toast}</div> : null}
+      {view.chaos ? (
+        <div class="banner is-chaos" role="status" data-testid="chaos-badge">
+          <b>Caos · {chaosInfo(view.chaos).name}</b> — {chaosInfo(view.chaos).text}
+        </div>
+      ) : null}
       {reviewing ? (
         <div class="banner is-review">
           Stai rivedendo{' '}
