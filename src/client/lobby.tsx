@@ -6,6 +6,7 @@ import { navigate, gameUrl } from './app.tsx';
 import { CreateForm } from './home.tsx';
 import { ThemePicker } from './themePicker.tsx';
 import { useEffect, useState } from 'preact/hooks';
+import { bot } from './bot/manager.ts';
 
 type Tab = 'aperte' | 'crea' | 'in-corso';
 
@@ -78,6 +79,8 @@ const InviteCard = () => {
 export const Lobby = () => {
   const [tab, setTab] = useState<Tab>('aperte');
   const [lobby, setLobby] = useState<LobbyResponse | null>(null);
+
+  useEffect(() => bot.stop(), []);
 
   useEffect(() => {
     let attivo = true;

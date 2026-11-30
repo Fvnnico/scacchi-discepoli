@@ -14,10 +14,11 @@ import { getVariant, VARIANTS } from '../shared/variants.ts';
 import { gameUrl, navigate } from './app.tsx';
 import { CodexButton } from './codex.tsx';
 import { Board, type BoardTargeting } from './board.tsx';
+import { bot } from './bot/manager.ts';
 import { GameSocket, type ConnectionStatus } from './net.ts';
 import { characterArtUrl, computeIdentities, pieceArtUrl, squaresChanged } from './pieceIdentity.ts';
 import { SoundPlayer } from './sound.ts';
-import { getName, getToken, saveName, saveToken } from './storage.ts';
+import { getBotConfig, getName, getToken, saveName, saveToken } from './storage.ts';
 import { ERRORI, formatClock, NOME_ABILITA, nomeColore, risultato, tempoLabel } from './texts.ts';
 import { ThemePicker } from './themePicker.tsx';
 
@@ -73,9 +74,11 @@ interface RigheProps {
   cloccando: number | null;
   attivo: boolean;
   sotto: boolean;
+  /** Vero se questo è il bot e sta calcolando la mossa. */
+  pensa?: boolean;
 }
 
-const PlayerRow = ({ view, color, cloccando, attivo, sotto }: RigheProps) => {
+const PlayerRow = ({ view, color, cloccando, attivo, sotto, pensa }: RigheProps) => {
   const seat = view.seats[color];
   const abilita = view.extra?.abilities[color];
   const mostraCarteCoperte = view.status === 'playing' && abilita && view.you !== color;
@@ -85,6 +88,11 @@ const PlayerRow = ({ view, color, cloccando, attivo, sotto }: RigheProps) => {
         <span class={`dot ${color}`} />
         <span class="player-name">{seat?.name ?? nomeColore(color)}</span>
         {seat && !seat.connected ? <span class="away">non connesso</span> : null}
+        {pensa ? (
+          <span class="bot-thinking" role="status" data-testid="bot-thinking">
+            Il bot sta pensando…
+          </span>
+        ) : null}
         {mostraCarteCoperte ? (
           <span
             class="hand-meta"
@@ -281,11 +289,20 @@ export const GamePage = ({ id }: { id: string }) => {
   const [abilitySquares, setAbilitySquares] = useState<string[]>([]);
   const [banOrigin, setBanOrigin] = useState<string | null>(null);
   const [banMid, setBanMid] = useState<string | null>(null);
+  const [botPensa, setBotPensa] = useState(bot.isThinking());
   const socket = useRef<GameSocket | null>(null);
   const sound = useRef(new SoundPlayer());
   const seenMoves = useRef<number | null>(null);
   const seenDraws = useRef<number | null>(null);
   const listeMosse = useRef<HTMLOListElement>(null);
+
+  // Partita contro il bot: il bot è un secondo giocatore gestito nel browser (Web Worker con Stockfish).
+  const contro_bot = getBotConfig(id) !== null;
+  useEffect(() => {
+    if (getBotConfig(id)) bot.ensure(id);
+    else if (bot.currentGame() !== null && bot.currentGame() !== id && !bot.isHandingOffTo(id)) bot.stop();
+    return bot.subscribe(setBotPensa);
+  }, [id]);
 
   useEffect(() => {
     seenMoves.current = null;
@@ -301,6 +318,7 @@ export const GamePage = ({ id }: { id: string }) => {
       },
       onMoveTo: (nextId, token) => {
         saveToken(nextId, token);
+        if (getBotConfig(id)) bot.handoff(id, nextId);
         navigate(`/partita/${nextId}`);
       },
       onError: (code) => setError(ERRORI[code] ?? 'Qualcosa non ha funzionato.'),
@@ -688,7 +706,7 @@ export const GamePage = ({ id }: { id: string }) => {
       ) : (
       <main class="game">
         <section class="board-area">
-          <PlayerRow view={view} color={orientamento === 'white' ? 'black' : 'white'} cloccando={orologio(orientamento === 'white' ? 'black' : 'white')} attivo={view.running === opposite(orientamento)} sotto={false} />
+          <PlayerRow view={view} color={orientamento === 'white' ? 'black' : 'white'} cloccando={orologio(orientamento === 'white' ? 'black' : 'white')} attivo={view.running === opposite(orientamento)} sotto={false} pensa={contro_bot && botPensa && view.you !== (orientamento === 'white' ? 'black' : 'white')} />
           <div class="board-wrap">
             <Board
               fen={position.fen}
@@ -724,7 +742,7 @@ export const GamePage = ({ id }: { id: string }) => {
               </div>
             ) : null}
           </div>
-          <PlayerRow view={view} color={orientamento} cloccando={orologio(orientamento)} attivo={view.running === orientamento} sotto={true} />
+          <PlayerRow view={view} color={orientamento} cloccando={orologio(orientamento)} attivo={view.running === orientamento} sotto={true} pensa={contro_bot && botPensa && view.you !== orientamento} />
         </section>
 
         <aside class="side">
