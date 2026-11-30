@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ACHIEVEMENTS, evaluateGameAchievements, evaluatePuzzleAchievements } from '../src/client/achievements.ts';
 import { ABILITY_CALLOUTS, calloutPhraseFor } from '../src/client/callouts.tsx';
-import { emptyProfile, favoriteCharacterId, recordGameOutcome } from '../src/client/profile.ts';
-import { classifyMoments } from '../src/client/review.ts';
+import { emptyProfile, exportProfileJson, favoriteCharacterId, parseProfileBackup, recordGameOutcome } from '../src/client/profile.ts';
+import { classifyMoments, cpToWhiteShare, formatEval } from '../src/client/review.ts';
 import { ABILITIES, ABILITY_PAYLOAD_KIND } from '../src/shared/abilities/index.ts';
 import { isEcoAbility, type AbilityId, type BaseAbilityId } from '../src/shared/discepoli-types.ts';
 import { discepoli } from '../src/shared/discepoli.ts';
@@ -132,5 +132,43 @@ describe('Profilo locale, 29 Traguardi, Recap Brillante e Callout', () => {
     const moments = classifyMoments(rep.positions, ['e2e4', 'e7e5', 'd1h5', 'b8c6'], rep.plays, [20, 30, 20, -250, -450]);
     expect(moments.some((m) => m.kind === 'blunder' && m.ply === 3)).toBe(true);
     expect(moments.some((m) => m.kind === 'best' && m.ply === 4)).toBe(true);
+  });
+
+  it('formatEval e cpToWhiteShare gestiscono vantaggi, parità e matti (P3-2)', () => {
+    expect(formatEval(0)).toBe('0.0');
+    expect(formatEval(145)).toBe('+1.4');
+    expect(formatEval(-230)).toBe('-2.3');
+    expect(formatEval(29_997)).toBe('+M3');
+    expect(formatEval(-29_998)).toBe('-M2');
+    expect(formatEval(null)).toBe('—');
+    expect(cpToWhiteShare(0)).toBeCloseTo(0.5, 2);
+    expect(cpToWhiteShare(29_999)).toBe(1);
+    expect(cpToWhiteShare(-29_999)).toBe(0);
+    expect(cpToWhiteShare(600)).toBeGreaterThan(0.8);
+  });
+
+  it('exportProfileJson e parseProfileBackup validano e ripristinano il profilo (P3-4)', () => {
+    const { profile } = recordGameOutcome(
+      {
+        gameId: 'g-backup',
+        variant: 'discepoli',
+        chaos: false,
+        vsBot: false,
+        outcome: 'win',
+        abilitiesUsed: ['cannonata'],
+      },
+      emptyProfile(),
+    );
+    const raw = exportProfileJson(profile, { 'prima-vittoria': 1700000000000 }, 'Nico');
+    const parsed = parseProfileBackup(raw);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.data.name).toBe('Nico');
+      expect(parsed.data.profile.modes.discepoli.won).toBe(1);
+      expect(parsed.data.profile.abilities.cannonata).toEqual({ used: 1, won: 1 });
+      expect(parsed.data.achievements['prima-vittoria']).toBe(1700000000000);
+    }
+    expect(parseProfileBackup('{non-json').ok).toBe(false);
+    expect(parseProfileBackup(JSON.stringify({ version: 99 })).ok).toBe(false);
   });
 });

@@ -3706,3 +3706,83 @@ button.target-cell {
 .tut-nav .btn,
 .tut-nav .ghost-button { width: auto; flex: 0 0 auto; min-width: 140px; }
 .tut-nav { justify-content: space-between; }
+
+/* -------- Valutazione post-partita (P3-2) e Backup profilo (P3-4) -------- */
+.eval-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 8px;
+}
+
+.eval-bar-track {
+  flex: 1;
+  height: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #231b15;
+  border: 1.5px solid var(--brass);
+}
+
+.eval-bar-white {
+  height: 100%;
+  background: linear-gradient(90deg, #f4ebd9, #e5d4b3);
+  transition: width 160ms ease;
+}
+
+.eval-score {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  min-width: 46px;
+  text-align: right;
+  font-size: 0.9rem;
+}
+
+.eval-chart {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 54px;
+  padding: 4px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #1c1510;
+  border: 1px solid rgba(210, 158, 60, 0.35);
+}
+
+.eval-col {
+  flex: 1;
+  min-width: 4px;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: var(--cursor-pointer, pointer);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.eval-col-white {
+  display: block;
+  width: 100%;
+  background: rgba(236, 224, 200, 0.78);
+  transition: background-color 120ms ease;
+}
+
+.eval-col:hover .eval-col-white,
+.eval-col.is-active .eval-col-white {
+  background: var(--brass);
+}
+
+.eval-col.is-active {
+  outline: 2px solid var(--cream, #ece0c8);
+  outline-offset: -1px;
+}
+
+.profile-backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}

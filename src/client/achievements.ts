@@ -117,6 +117,21 @@ export const unlockAchievements = (ids: AchievementId[]): AchievementDef[] => {
   return newly;
 };
 
+export const replaceUnlockedAchievements = (incoming: Record<string, number>): Record<AchievementId, number> => {
+  const sanitized = {} as Record<AchievementId, number>;
+  for (const [id, ts] of Object.entries(incoming)) {
+    if (id in ACHIEVEMENT_BY_ID && typeof ts === 'number' && Number.isFinite(ts) && ts > 0) {
+      sanitized[id as AchievementId] = ts;
+    }
+  }
+  try {
+    localStorage.setItem(ACHIEVEMENTS_KEY, JSON.stringify(sanitized));
+  } catch {
+    // ignora
+  }
+  return sanitized;
+};
+
 export interface MatchAchievementContext {
   won: boolean;
   variant: string;

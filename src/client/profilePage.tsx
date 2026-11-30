@@ -1,21 +1,67 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { ABILITIES } from '../shared/abilities/index.ts';
 import { CHARACTERS } from '../shared/characters/index.ts';
 import type { BaseAbilityId } from '../shared/discepoli-types.ts';
 import { BOT_LEVELS } from './bot/levels.ts';
-import { ACHIEVEMENTS, getUnlockedAchievements } from './achievements.ts';
+import { ACHIEVEMENTS, getUnlockedAchievements, replaceUnlockedAchievements } from './achievements.ts';
 import { navigate } from './app.tsx';
 import { CodexButton } from './codex.tsx';
 import { characterArtUrl } from './pieceIdentity.ts';
-import { favoriteCharacterId, getProfile, totalGames } from './profile.ts';
-import { getName } from './storage.ts';
+import {
+  exportProfileJson,
+  favoriteCharacterId,
+  getProfile,
+  parseProfileBackup,
+  saveProfile,
+  totalGames,
+} from './profile.ts';
+import { getName, saveName } from './storage.ts';
 import { NOME_ABILITA, NOME_RUOLO } from './texts.ts';
 import { ThemePicker } from './themePicker.tsx';
 
 export const ProfilePage = () => {
-  const [profile] = useState(() => getProfile());
-  const [unlocked] = useState(() => getUnlockedAchievements());
-  const nome = getName() || 'Giocatore';
+  const [profile, setProfile] = useState(() => getProfile());
+  const [unlocked, setUnlocked] = useState(() => getUnlockedAchievements());
+  const [nome, setNome] = useState(() => getName() || 'Giocatore');
+  const [backupMsg, setBackupMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleExport = () => {
+    const json = exportProfileJson(profile, unlocked, getName() || undefined);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `scacchi-discepoli-profilo-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setBackupMsg({ ok: true, text: 'Profilo esportato in JSON.' });
+  };
+
+  const handleImportFile = async (event: Event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const raw = await file.text();
+    const parsed = parseProfileBackup(raw);
+    if (!parsed.ok) {
+      setBackupMsg({ ok: false, text: parsed.error });
+      return;
+    }
+    if (!window.confirm('Sovrascrivere il profilo e i traguardi locali con questo backup JSON?')) {
+      return;
+    }
+    saveProfile(parsed.data.profile);
+    const restoredUnlocked = replaceUnlockedAchievements(parsed.data.achievements);
+    if (parsed.data.name) {
+      saveName(parsed.data.name);
+      setNome(parsed.data.name);
+    }
+    setProfile(parsed.data.profile);
+    setUnlocked(restoredUnlocked);
+    setBackupMsg({ ok: true, text: 'Backup importato con successo!' });
+  };
 
   const totals = useMemo(() => totalGames(profile), [profile]);
   const winRate = totals.played > 0 ? Math.round((totals.won / totals.played) * 100) : 0;
@@ -54,6 +100,32 @@ export const ProfilePage = () => {
             <div>
               <p class="puzzle-kicker">Profilo locale · salvato nel browser</p>
               <h1 class="profile-name">{nome}</h1>
+              <div class="profile-backup-actions">
+                <button type="button" class="ghost-button" onClick={handleExport} data-testid="profile-export">
+                  Esporta profilo (.json)
+                </button>
+                <button
+                  type="button"
+                  class="ghost-button"
+                  onClick={() => fileInputRef.current?.click()}
+                  data-testid="profile-import"
+                >
+                  Importa profilo (.json)
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  class="sr-only"
+                  aria-label="Seleziona file JSON di backup del profilo"
+                  onChange={(e) => void handleImportFile(e)}
+                />
+              </div>
+              {backupMsg ? (
+                <p class={backupMsg.ok ? 'hint' : 'error'} style="margin-top:6px">
+                  {backupMsg.text}
+                </p>
+              ) : null}
             </div>
             {favChar ? (
               <div class="fav-disciple">

@@ -17,9 +17,32 @@ export interface KeyMoment {
 
 export interface GameRecapData {
   moments: KeyMoment[];
+  whiteCp: (number | null)[];
   analyzedPlies: number;
   totalPlies: number;
 }
+
+/** Converte una valutazione centipawn (lato Bianco) in quota [0.05..0.95] (o 0/1 per matto) per barra e grafico. */
+export const cpToWhiteShare = (cp: number | null | undefined): number => {
+  if (cp === null || cp === undefined) return 0.5;
+  if (cp >= 29_000) return 1;
+  if (cp <= -29_000) return 0;
+  const clamped = Math.max(-1000, Math.min(1000, cp));
+  const sigmoid = 1 / (1 + Math.exp(-clamped / 260));
+  return Math.max(0.05, Math.min(0.95, sigmoid));
+};
+
+/** Formatta la valutazione Stockfish lato Bianco (+1.4, -0.7, M3, 0.0). */
+export const formatEval = (cp: number | null | undefined): string => {
+  if (cp === null || cp === undefined) return '—';
+  if (Math.abs(cp) >= 29_000) {
+    const mateIn = Math.max(1, 30_000 - Math.abs(cp));
+    return `${cp > 0 ? '+' : '-'}M${mateIn}`;
+  }
+  const pawns = cp / 100;
+  if (Math.abs(pawns) < 0.05) return '0.0';
+  return `${pawns > 0 ? '+' : ''}${pawns.toFixed(1)}`;
+};
 
 /**
  * Classifica i momenti salienti a partire dalle valutazioni cp (dal punto di vista del Bianco)
@@ -157,6 +180,7 @@ export const analyzeGameLocal = async (
 
   return {
     moments: classifyMoments(positions, moves, plays, whiteCp),
+    whiteCp,
     analyzedPlies: Math.max(0, total - 1),
     totalPlies: moves.length,
   };

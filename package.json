@@ -23,6 +23,7 @@
     "e2e": "playwright test",
     "schema:update": "node scripts/update-project-schema.mjs",
     "schema:check": "node scripts/update-project-schema.mjs --check",
+    "check:assets": "node scripts/check-assets.mjs",
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {

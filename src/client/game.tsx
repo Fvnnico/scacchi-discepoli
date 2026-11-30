@@ -1222,6 +1222,7 @@ export const GamePage = ({ id }: { id: string }) => {
                   positions={gioco.positions}
                   moves={view.moves}
                   plays={gioco.plays}
+                  currentPly={viewIndex}
                   onJumpToPly={vaiA}
                 />
               ) : null}
