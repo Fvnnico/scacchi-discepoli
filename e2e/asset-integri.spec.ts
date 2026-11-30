@@ -32,3 +32,17 @@ test('/abilita ha la stessa topbar delle altre pagine', async ({ page }) => {
   await expect(topbar.locator('img')).toHaveCount(0);
   await expect(topbar.locator('a')).toHaveCount(0);
 });
+
+test('asset root favicon e Open Graph rispondono 200 con content-type valido', async ({ request }) => {
+  const expected: Array<[string, string]> = [
+    ['/favicon.svg', 'image/svg+xml'],
+    ['/og.png', 'image/png'],
+    ['/og-icon.png', 'image/png'],
+  ];
+  for (const [url, mime] of expected) {
+    const res = await request.get(url);
+    expect(res.status(), `${url} deve rispondere 200`).toBe(200);
+    expect(res.headers()['content-type'], `content-type di ${url}`).toContain(mime);
+    expect((await res.body()).byteLength, `${url} non deve essere vuoto`).toBeGreaterThan(100);
+  }
+});

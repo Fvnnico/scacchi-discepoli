@@ -1,24 +1,33 @@
 import type { ChaosId } from '../shared/caos.ts';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { DraftMode, Visibility } from '../shared/protocol.ts';
 import { Game, type GameSnapshot } from './game.ts';
 import { newGameId } from './ids.ts';
 
 export const GAME_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+const DEFAULT_SAVE_DEBOUNCE_MS = 2_000;
 
 interface PersistedFile {
   version: 1;
   games: GameSnapshot[];
 }
 
+export interface StoreOptions {
+  dataDir?: string;
+  saveDebounceMs?: number;
+}
+
 export class Store {
   private readonly games = new Map<string, Game>();
   private saveTimer: NodeJS.Timeout | null = null;
+  private writing = false;
+  private writeQueued = false;
 
-  private readonly options: { dataDir?: string };
+  private readonly options: StoreOptions;
 
-  constructor(options: { dataDir?: string } = {}) {
+  constructor(options: StoreOptions = {}) {
     this.options = options;
   }
 
@@ -32,6 +41,17 @@ export class Store {
 
   all(): Game[] {
     return [...this.games.values()];
+  }
+
+  delete(id: string): boolean {
+    const removed = this.games.delete(id);
+    if (removed) this.save();
+    return removed;
+  }
+
+  /** Segnala che almeno una partita è mutata e pianifica un salvataggio asincrono debounced. */
+  markDirty(): void {
+    this.save();
   }
 
   create(params: { createdAt: number; variant: string; theme: string; tcId: string; visibility: Visibility; chaos?: ChaosId | null; draftMode?: DraftMode }): Game {
@@ -89,31 +109,62 @@ export class Store {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
-    this.write();
+    this.writeQueued = false;
+    this.writeSync();
   }
 
   private save(): void {
     if (!this.options.dataDir) return;
     if (this.saveTimer) return;
+    const delay = this.options.saveDebounceMs ?? DEFAULT_SAVE_DEBOUNCE_MS;
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null;
-      this.write();
-    }, 2_000);
+      void this.writeAsync();
+    }, delay);
     this.saveTimer.unref?.();
   }
 
-  private write(): void {
+  private serialize(): string {
+    const data: PersistedFile = { version: 1, games: this.all().map((game) => game.snapshot()) };
+    return JSON.stringify(data);
+  }
+
+  private writeSync(): void {
     const dir = this.options.dataDir;
     if (!dir) return;
-    const data: PersistedFile = { version: 1, games: this.all().map((game) => game.snapshot()) };
     try {
       mkdirSync(dir, { recursive: true });
       const target = join(dir, 'games.json');
       const temp = `${target}.tmp`;
-      writeFileSync(temp, JSON.stringify(data));
+      writeFileSync(temp, this.serialize());
       renameSync(temp, target);
     } catch (error) {
       console.error('Impossibile salvare le partite:', error);
+    }
+  }
+
+  private async writeAsync(): Promise<void> {
+    const dir = this.options.dataDir;
+    if (!dir) return;
+    if (this.writing) {
+      this.writeQueued = true;
+      return;
+    }
+    this.writing = true;
+    try {
+      await mkdir(dir, { recursive: true });
+      const target = join(dir, 'games.json');
+      const temp = `${target}.tmp`;
+      await writeFile(temp, this.serialize());
+      await rename(temp, target);
+    } catch (error) {
+      console.error('Impossibile salvare le partite:', error);
+    } finally {
+      this.writing = false;
+      if (this.writeQueued) {
+        this.writeQueued = false;
+        void this.writeAsync();
+      }
     }
   }
 }

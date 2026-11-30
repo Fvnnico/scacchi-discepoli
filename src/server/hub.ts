@@ -228,6 +228,7 @@ export class Hub {
         }
         client.color = color;
         game.attach(color);
+        this.store.markDirty();
         send(client.ws, { t: 'joined', token, color });
         this.broadcast(game);
         return;
@@ -300,6 +301,7 @@ export class Hub {
         error = 'messaggio_non_valido';
     }
     if (error) send(client.ws, { t: 'error', code: error });
+    else this.store.markDirty();
     this.broadcast(game);
   }
 
@@ -354,6 +356,7 @@ export class Hub {
       game.rematchOfferedBy = color;
       game.rematchToken = token;
       game.updatedAt = now;
+      this.store.markDirty();
       this.broadcast(game);
       return;
     }
@@ -362,6 +365,7 @@ export class Hub {
       game.rematchId = null;
       game.rematchToken = null;
       game.updatedAt = now;
+      this.store.markDirty();
       this.broadcast(game);
       return;
     }
@@ -378,6 +382,7 @@ export class Hub {
       game.rematchId = null;
       game.rematchToken = null;
       game.updatedAt = now;
+      this.store.markDirty();
       if (reply) send(reply, { t: 'error', code: 'rivincita_non_disponibile' });
       this.broadcast(game);
       return;
@@ -388,6 +393,7 @@ export class Hub {
       if (reply) send(reply, { t: 'error', code: 'rivincita_non_disponibile' });
       return;
     }
+    this.store.markDirty();
     const offererColor = opposite(color);
     for (const client of this.rooms.get(game.id) ?? []) {
       const target = client.color === color ? token : client.color === offerer ? game.rematchToken : null;
@@ -445,7 +451,10 @@ export class Hub {
     const now = this.now();
     for (const game of this.store.all()) {
       const changed = game.settle(now) || game.settleDraft(now) || game.settleAbandoned(now);
-      if (changed) this.broadcast(game);
+      if (changed) {
+        this.store.markDirty();
+        this.broadcast(game);
+      }
     }
   }
 

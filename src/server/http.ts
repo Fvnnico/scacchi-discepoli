@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createGzip } from 'node:zlib';
 import { WebSocketServer } from 'ws';
 import type { CreateGameRequest, CreateGameResponse, LobbyResponse, LobbyRoom, Visibility } from '../shared/protocol.ts';
-import { escapeHtml } from '../shared/text.ts';
+import { cleanName, escapeHtml } from '../shared/text.ts';
 import { getTimeControl } from '../shared/timecontrols.ts';
 import { getVariant } from '../shared/variants.ts';
 import type { Color } from '../shared/variant.ts';
@@ -22,8 +22,15 @@ import type { Store } from './store.ts';
 const COMPRESSIBLE = new Set(['.svg', '.js', '.css', '.html', '.json', '.txt', '.wasm']);
 
 export const MAX_GAMES = 5_000;
+export const MAX_WS_PER_IP = 30;
 const MAX_BODY = 4_096;
 const MAX_LOBBY_ROOMS = 50;
+
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'x-frame-options': 'SAMEORIGIN',
+} as const;
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -64,6 +71,7 @@ const readBody = (req: IncomingMessage): Promise<string> =>
 const json = (res: ServerResponse, status: number, body: unknown): void => {
   const text = JSON.stringify(body);
   res.writeHead(status, {
+    ...SECURITY_HEADERS,
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(text),
     'cache-control': 'no-store',
@@ -71,10 +79,12 @@ const json = (res: ServerResponse, status: number, body: unknown): void => {
   res.end(text);
 };
 
-const clientIp = (req: IncomingMessage): string => {
-  const forwarded = req.headers['x-forwarded-for'];
-  const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-  if (raw) return raw.split(',')[0]!.trim();
+const clientIp = (req: IncomingMessage, trustProxy: boolean): string => {
+  if (trustProxy) {
+    const forwarded = req.headers['x-forwarded-for'];
+    const raw = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+    if (raw) return raw.split(',')[0]!.trim();
+  }
   return req.socket.remoteAddress ?? 'sconosciuto';
 };
 
@@ -86,6 +96,8 @@ const timeControlLabel = (game: Game): string => (game.tc.initialMs === null ? '
 export interface AppOptions {
   store: Store;
   now?: () => number;
+  trustProxy?: boolean;
+  maxWsPerIp?: number;
 }
 
 export interface App {
@@ -97,10 +109,14 @@ export interface App {
 
 const ASSET_EXTENSIONS = new Set(['.svg', '.png', '.js', '.css', '.wasm', '.ico', '.map', '.json', '.woff', '.woff2', '.jpg', '.jpeg', '.webp']);
 
-export const createApp = ({ store, now = Date.now }: AppOptions): App => {
+export const createApp = ({ store, now = Date.now, trustProxy: trustProxyOpt, maxWsPerIp = MAX_WS_PER_IP }: AppOptions): App => {
   const hub = new Hub(store, now);
   const createLimiter = new RateLimiter(60 * 60 * 1000, 30);
   const staticDir = clientDir();
+  const trustProxy =
+    trustProxyOpt ??
+    (process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true' || Boolean(process.env.RAILWAY_ENVIRONMENT));
+  const wsByIp = new Map<string, number>();
 
   let indexHtml: string | null = null;
   const getIndex = async (): Promise<string> => {
@@ -109,9 +125,19 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
   };
 
   const origin = (req: IncomingMessage): string => {
-    const proto = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim() ?? 'http';
-    const host = (req.headers['x-forwarded-host'] as string | undefined) ?? req.headers.host ?? 'localhost';
-    return `${proto}://${host}`;
+    const rawProto = trustProxy
+      ? (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim().toLowerCase()
+      : undefined;
+    const proto = rawProto === 'https' ? 'https' : 'http';
+    const rawHost =
+      (trustProxy ? (req.headers['x-forwarded-host'] as string | undefined)?.split(',')[0]?.trim() : undefined) ??
+      req.headers.host ??
+      'localhost';
+    try {
+      return new URL(`${proto}://${rawHost}`).origin;
+    } catch {
+      return 'http://localhost';
+    }
   };
 
   const renderIndex = async (req: IncomingMessage, gameId: string | null): Promise<string> => {
@@ -152,6 +178,7 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
     const gzip =
       COMPRESSIBLE.has(ext) && info.size > 1_024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''));
     res.writeHead(200, {
+      ...SECURITY_HEADERS,
       'content-type': type,
       ...(gzip ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : { 'content-length': info.size }),
       'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
@@ -168,7 +195,7 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
 
   const handleApi = async (req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> => {
     if (pathname === '/api/partite' && req.method === 'POST') {
-      if (!createLimiter.allow(clientIp(req), now())) {
+      if (!createLimiter.allow(clientIp(req, trustProxy), now())) {
         json(res, 429, { error: 'troppe_partite' });
         return;
       }
@@ -189,6 +216,11 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
         json(res, 400, { error: 'richiesta_non_valida' });
         return;
       }
+      const creatorName = typeof body.name === 'string' ? cleanName(body.name) : '';
+      if (!creatorName) {
+        json(res, 400, { error: 'nome_non_valido' });
+        return;
+      }
       const theme = variant.id === 'discepoli' ? 'discepoli' : 'classico';
       const defaultVisibility: Visibility = variant.id === 'discepoli' ? 'public' : 'private';
       const visibility: Visibility = body.visibility === 'public' || body.visibility === 'private' ? body.visibility : defaultVisibility;
@@ -202,8 +234,9 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
         draftMode: body.draftMode === 'pozzo' && variant.id === 'discepoli' ? 'pozzo' : 'classica',
       });
       const token = newToken();
-      const color = game.seat(pickColor(body.color), typeof body.name === 'string' ? body.name : '', token, now());
+      const color = game.seat(pickColor(body.color), creatorName, token, now());
       if (!color) {
+        store.delete(game.id);
         json(res, 400, { error: 'nome_non_valido' });
         return;
       }
@@ -237,7 +270,13 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
   const server = createServer((req, res) => {
     void (async () => {
       try {
-        const url = new URL(req.url ?? '/', origin(req));
+        let url: URL;
+        try {
+          url = new URL(req.url ?? '/', origin(req));
+        } catch {
+          json(res, 400, { error: 'richiesta_non_valida' });
+          return;
+        }
         let pathname: string;
         try {
           pathname = decodeURIComponent(url.pathname);
@@ -270,6 +309,7 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
         const match = /^\/partita\/([23456789a-z]{9})$/.exec(pathname);
         const html = await renderIndex(req, match ? match[1]! : null);
         res.writeHead(200, {
+          ...SECURITY_HEADERS,
           'content-type': 'text/html; charset=utf-8',
           'content-length': Buffer.byteLength(html),
           'cache-control': 'no-cache',
@@ -286,13 +326,33 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4_096 });
 
   server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url ?? '/', origin(req));
+    let url: URL;
+    try {
+      url = new URL(req.url ?? '/', origin(req));
+    } catch {
+      socket.destroy();
+      return;
+    }
     if (url.pathname !== '/ws') {
       socket.destroy();
       return;
     }
+    const ip = clientIp(req, trustProxy);
+    const active = wsByIp.get(ip) ?? 0;
+    if (active >= maxWsPerIp) {
+      socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n');
+      return;
+    }
     const gameId = url.searchParams.get('game') ?? '';
-    wss.handleUpgrade(req, socket, head, (ws) => hub.handleConnection(ws, gameId));
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wsByIp.set(ip, (wsByIp.get(ip) ?? 0) + 1);
+      ws.once('close', () => {
+        const left = (wsByIp.get(ip) ?? 1) - 1;
+        if (left <= 0) wsByIp.delete(ip);
+        else wsByIp.set(ip, left);
+      });
+      hub.handleConnection(ws, gameId);
+    });
   });
 
   const pinger = setInterval(() => {

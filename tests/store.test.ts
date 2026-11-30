@@ -71,4 +71,23 @@ describe('archivio delle partite', () => {
     expect(store.sweep(clock.now())).toEqual([old.id]);
     expect(store.get(fresh.id)).toBeDefined();
   });
+
+  it('persiste le mutazioni su disco in modo asincrono con markDirty senza chiamare flush', async () => {
+    const dir = tempDir();
+    const clock = fakeClock();
+    const store = new Store({ dataDir: dir, saveDebounceMs: 25 });
+    const game = store.create({ createdAt: clock.now(), variant: 'classic', theme: 'classico', tcId: '5+3', visibility: 'private' });
+    game.join('Anna', 'token-white', clock.now());
+    game.join('Bruno', 'token-black', clock.now());
+    game.move('white', 'e2e4', clock.now());
+    store.markDirty();
+
+    await new Promise((done) => setTimeout(done, 120));
+
+    const reopened = new Store({ dataDir: dir });
+    reopened.load();
+    const restored = reopened.get(game.id);
+    expect(restored).toBeDefined();
+    expect(restored!.sans).toEqual(['e4']);
+  });
 });

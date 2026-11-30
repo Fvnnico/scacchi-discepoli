@@ -347,14 +347,119 @@ describe('server HTTP e WebSocket', () => {
     expect(idsInLobby).not.toContain((discepoliPrivata.body as unknown as { id: string }).id);
   });
 
-  it('serve la pagina con le anteprime Open Graph', async () => {
+  it('serve la pagina con le anteprime Open Graph e gli header di sicurezza', async () => {
     const { base } = await startApp();
     const created = await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'classic' });
     const { id } = created.body as unknown as { id: string };
     const response = await fetch(`${base}/partita/${id}`);
     expect(response.status).toBe(200);
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    expect(response.headers.get('x-frame-options')).toBe('SAMEORIGIN');
     const html = await response.text();
     expect(html).toContain('Anna ti sfida a scacchi');
     expect(html).toContain(`/partita/${id}`);
+  });
+
+  it('non lascia partite fantasma in archivio o lobby se il nome del creatore non e valido (P0-2)', async () => {
+    const store = new Store();
+    const app = createApp({ store });
+    apps.push(app);
+    const port = await app.listen(0, '127.0.0.1');
+    const base = `http://127.0.0.1:${port}`;
+
+    const bad = await createGame(base, { name: '   ', color: 'white', tc: '5+3', variant: 'discepoli', visibility: 'public' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error).toBe('nome_non_valido');
+    expect(store.size).toBe(0);
+
+    const lobbyRes = await fetch(`${base}/api/lobby`);
+    const lobby = (await lobbyRes.json()) as { waiting: unknown[]; playing: unknown[] };
+    expect(lobby.waiting).toHaveLength(0);
+    expect(lobby.playing).toHaveLength(0);
+  });
+
+  it('persiste su disco le mosse WebSocket senza attendere flush (P0-1)', async () => {
+    const { mkdtempSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'scacchi-srv-'));
+    try {
+      const store = new Store({ dataDir: dir, saveDebounceMs: 25 });
+      const app = createApp({ store });
+      apps.push(app);
+      const port = await app.listen(0, '127.0.0.1');
+      const base = `http://127.0.0.1:${port}`;
+
+      const created = await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'classic' });
+      const { id, token } = created.body as unknown as { id: string; token: string };
+      const white = await openClient(port, id);
+      white.send({ t: 'hello', token });
+      await white.waitFor(latestState, 'bianco connesso');
+
+      const black = await openClient(port, id);
+      black.send({ t: 'hello' });
+      black.send({ t: 'join', name: 'Bruno' });
+      await black.waitFor((c) => (latestState(c)?.status === 'playing' ? true : undefined), 'partita attiva');
+
+      white.send({ t: 'move', uci: 'e2e4' });
+      await black.waitFor((c) => (latestState(c)?.sans.length === 1 ? true : undefined), 'e4 giocata');
+
+      await new Promise((done) => setTimeout(done, 120));
+
+      const reopened = new Store({ dataDir: dir });
+      reopened.load();
+      expect(reopened.get(id)?.sans).toEqual(['e4']);
+
+      await white.close();
+      await black.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('limita le connessioni WebSocket per IP e resiste a upgrade malformati (P0-4)', async () => {
+    const store = new Store();
+    const app = createApp({ store, maxWsPerIp: 2, trustProxy: false });
+    apps.push(app);
+    const port = await app.listen(0, '127.0.0.1');
+    const base = `http://127.0.0.1:${port}`;
+    const created = await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'classic' });
+    const { id } = created.body as unknown as { id: string };
+
+    const c1 = await openClient(port, id);
+    const c2 = await openClient(port, id);
+
+    // La terza connessione dallo stesso IP deve essere rifiutata con 429 (ignorando x-forwarded-for con trustProxy: false)
+    const rejected = await new Promise<number>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?game=${id}`, {
+        headers: { 'x-forwarded-for': '203.0.113.99' },
+      });
+      ws.on('unexpected-response', (_req, res) => {
+        ws.terminate();
+        resolve(res.statusCode ?? 0);
+      });
+      ws.on('error', reject);
+    });
+    expect(rejected).toBe(429);
+
+    await c1.close();
+    await c2.close();
+
+    // Richiesta upgrade con URL/Host malformati non deve far crashare il server
+    const { createConnection } = await import('node:net');
+    await new Promise<void>((resolve) => {
+      const sock = createConnection(port, '127.0.0.1', () => {
+        sock.write(
+          'GET http://[invalid/ws HTTP/1.1\r\nHost: bad host:99999\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n',
+        );
+      });
+      sock.on('close', () => resolve());
+      sock.on('error', () => resolve());
+    });
+
+    // Il server è ancora vivo dopo l'upgrade malformato
+    const health = await fetch(`${base}/health`);
+    expect(health.status).toBe(200);
   });
 });
