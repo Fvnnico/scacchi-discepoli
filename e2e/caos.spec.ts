@@ -4,7 +4,7 @@ import { creaPartita, entraInPartita } from './helpers.ts';
 test('partita Discepoli con Modalità Caos mostra il badge del modificatore a entrambi', async ({ browser }) => {
   const anna = await (await browser.newContext()).newPage();
   const bruno = await (await browser.newContext()).newPage();
-  await anna.goto('/');
+  await anna.goto('/gioca');
   const form = anna.locator('#crea');
   await form.getByPlaceholder('Come ti chiami').fill('Anna');
   await form.getByRole('button', { name: '5+3', exact: true }).click();

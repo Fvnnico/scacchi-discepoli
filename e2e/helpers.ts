@@ -46,9 +46,9 @@ export const playMove = async (page: Page, from: string, to: string, moves: numb
 };
 
 export const creaPartita = async (page: Page, nome: string, tempo = '5+3', modo?: string): Promise<string> => {
-  await page.goto('/');
-  // Scope tutto al form #crea: la home mostra anche partite in corso nella striscia
-  // "In corso ora", i cui bottoni possono avere nomi di modalità ambigui con i nostri.
+  await page.goto('/gioca');
+  // Scope tutto al form #crea: la pagina /gioca ha anche il tab "Contro il Bot" con
+  // bottoni di modalità che condividono lo stesso testo.
   const form = page.locator('#crea');
   await form.getByPlaceholder('Come ti chiami').fill(nome);
   await form.getByRole('button', { name: tempo, exact: true }).click();

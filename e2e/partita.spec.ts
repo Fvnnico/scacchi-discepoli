@@ -11,8 +11,10 @@ test('due amici giocano fino al matto', async ({ browser }) => {
 
   await paginaAnna.goto('/');
   if (RENDER_DIR) await paginaAnna.screenshot({ path: `${RENDER_DIR}/01-home.png`, fullPage: true });
-  await expect(paginaAnna.locator('#crea').getByRole('button', { name: 'Discepoli', exact: false })).toBeEnabled();
   await expect(paginaAnna.getByText('Scacchi dei Discepoli')).toBeVisible();
+  await paginaAnna.getByRole('button', { name: 'Gioca ora' }).click();
+  await expect(paginaAnna).toHaveURL(/\/gioca$/);
+  await expect(paginaAnna.locator('#crea').getByRole('button', { name: 'Discepoli', exact: false })).toBeEnabled();
 
   const link = await creaPartita(paginaAnna, 'Anna');
   await expect(paginaAnna.locator('.share')).toContainText('Manda il link');
