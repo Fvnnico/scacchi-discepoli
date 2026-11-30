@@ -98,7 +98,21 @@ const CodexDialog = ({ onClose }: { onClose(): void }) => {
                 </ul>
               </section>
               <section>
-                <h3>I 9 personaggi (18 abilità)</h3>
+                <div class="codex-section-head">
+                  <h3>I 9 personaggi (18 abilità)</h3>
+                  <a
+                    class="ghost"
+                    href="/abilita"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      onClose();
+                      history.pushState({}, '', '/abilita');
+                      window.dispatchEvent(new PopStateEvent('popstate'));
+                    }}
+                  >
+                    Apri pagina Abilità e difficoltà →
+                  </a>
+                </div>
                 <div class="codex-grid">
                   {Object.values(CHARACTERS).map((c) => {
                     const nome = c.nameByColor ? `${c.nameByColor.white} / ${c.nameByColor.black}` : c.name;

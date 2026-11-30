@@ -3185,3 +3185,261 @@ legend.label {
     cursor: var(--cursor-target);
   }
 }
+
+/* -------- Pagina /abilita (Grimorio 18 abilità + difficoltà d'uso) -------- */
+.cast-grid-head,
+.codex-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.abilities-page {
+  width: min(1080px, 100%);
+  margin: 0 auto;
+  padding: 20px 18px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.abilities-hero {
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.abilities-hero-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.abilities-hero-head h1 {
+  margin: 4px 0 6px;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2.8vw, 2.1rem);
+  line-height: 1.15;
+}
+
+.diff-legend {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.diff-legend-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.abilities-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.abilities-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.abilities-filter-row {
+  display: grid;
+  grid-template-columns: minmax(190px, 260px) 1fr;
+  gap: 10px;
+}
+
+.abilities-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ability-catalog-card {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-left: 4px solid var(--brass);
+}
+
+.ability-catalog-card.is-facile {
+  border-left-color: #4f9e5a;
+}
+
+.ability-catalog-card.is-media {
+  border-left-color: #d9a036;
+}
+
+.ability-catalog-card.is-difficile {
+  border-left-color: #d64545;
+}
+
+.ability-catalog-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ability-catalog-icons {
+  position: relative;
+  flex: 0 0 54px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.14);
+  border: 1px solid rgba(210, 158, 60, 0.25);
+}
+
+.ability-catalog-svg {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+}
+
+.ability-catalog-piece {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--brown-deep);
+  border: 1.5px solid var(--brass);
+  padding: 2px;
+  object-fit: contain;
+}
+
+.ability-catalog-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ability-catalog-title h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  line-height: 1.2;
+}
+
+.ability-catalog-char {
+  margin: 3px 0 0;
+  font-size: 0.84rem;
+  opacity: 0.78;
+}
+
+.diff-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.diff-badge.is-facile {
+  background: rgba(79, 158, 90, 0.18);
+  color: #3e8a49;
+  border: 1px solid rgba(79, 158, 90, 0.45);
+}
+
+.diff-badge.is-media {
+  background: rgba(217, 160, 54, 0.2);
+  color: #9e6a12;
+  border: 1px solid rgba(217, 160, 54, 0.5);
+}
+
+.diff-badge.is-difficile {
+  background: rgba(214, 69, 69, 0.18);
+  color: #b42d2d;
+  border: 1px solid rgba(214, 69, 69, 0.45);
+}
+
+.diff-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.diff-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.24;
+}
+
+.diff-dot.is-filled {
+  opacity: 1;
+}
+
+.ability-catalog-text {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+
+.ability-catalog-footer {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid rgba(18, 10, 6, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ability-activation-tag {
+  align-self: flex-start;
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(18, 10, 6, 0.08);
+}
+
+.ability-catalog-tip {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.38;
+  opacity: 0.85;
+}
+
+.abilities-empty {
+  padding: 28px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 820px) {
+  .diff-legend {
+    grid-template-columns: 1fr;
+  }
+  .abilities-grid {
+    grid-template-columns: 1fr;
+  }
+  .abilities-filter-row {
+    grid-template-columns: 1fr;
+  }
+}

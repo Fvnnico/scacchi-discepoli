@@ -222,7 +222,12 @@ export const CreateForm = () => {
 
 const CastGrid = () => (
   <section class="cast-grid">
-    <h2 class="section-title">I Discepoli</h2>
+    <div class="cast-grid-head">
+      <h2 class="section-title">I Discepoli</h2>
+      <button class="ghost" type="button" onClick={() => navigate('/abilita')}>
+        Tutte le 18 abilità e difficoltà →
+      </button>
+    </div>
     <div class="cast-scroll">
       {Object.values(CHARACTERS).map((character) => {
         const abilityId = character.abilityIds[0];
@@ -306,6 +311,9 @@ export const Home = () => {
         <div class="topbar-actions">
           <ThemePicker />
           <CodexButton />
+          <button class="ghost" onClick={() => navigate('/abilita')}>
+            Abilità
+          </button>
           <button class="ghost" onClick={() => navigate('/enigma')}>
             Enigma
           </button>
