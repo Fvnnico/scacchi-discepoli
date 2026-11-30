@@ -118,6 +118,49 @@ const abilitySounds: Record<AbilityId, SynthNote[]> = {
     { freq: 392, duration: 0.08, type: 'triangle', gain: 0.22, delay: 0.1 },
     { freq: 330, duration: 0.14, type: 'triangle', gain: 0.24, delay: 0.2 },
   ],
+  'colpo-di-stato': [
+    { freq: 220, endFreq: 330, duration: 0.12, type: 'triangle', gain: 0.26 },
+    { freq: 330, endFreq: 220, duration: 0.16, type: 'triangle', gain: 0.26, delay: 0.12 },
+  ],
+  'raggio-di-pippo': [
+    { freq: 880, endFreq: 260, duration: 0.18, type: 'sawtooth', gain: 0.24 },
+  ],
+  cannonata: [
+    { freq: 140, endFreq: 55, duration: 0.28, type: 'sawtooth', gain: 0.34 },
+  ],
+  degradazione: [
+    { freq: 520, endFreq: 240, duration: 0.14, type: 'square', gain: 0.2 },
+  ],
+  'cambio-di-colore': [
+    { freq: 440, duration: 0.07, type: 'sine', gain: 0.22 },
+    { freq: 587, duration: 0.1, type: 'sine', gain: 0.22, delay: 0.08 },
+  ],
+  'elezioni-anticipate': [
+    { freq: 440, duration: 0.08, type: 'triangle', gain: 0.22 },
+    { freq: 554, duration: 0.08, type: 'triangle', gain: 0.22, delay: 0.08 },
+    { freq: 659, duration: 0.14, type: 'triangle', gain: 0.25, delay: 0.16 },
+  ],
+  'alt-account': [
+    { freq: 600, endFreq: 420, duration: 0.08, type: 'triangle', gain: 0.22 },
+    { freq: 420, endFreq: 600, duration: 0.08, type: 'triangle', gain: 0.22, delay: 0.09 },
+  ],
+  'ricomincia-da-capo': [
+    { freq: 494, duration: 0.08, type: 'sine', gain: 0.2 },
+    { freq: 392, duration: 0.08, type: 'sine', gain: 0.2, delay: 0.09 },
+    { freq: 330, duration: 0.12, type: 'sine', gain: 0.22, delay: 0.18 },
+  ],
+  linciaggio: [
+    { freq: 260, endFreq: 130, duration: 0.12, type: 'sawtooth', gain: 0.28 },
+    { freq: 190, endFreq: 95, duration: 0.14, type: 'sawtooth', gain: 0.26, delay: 0.08 },
+  ],
+  'fuori-dai-piedi-eco': [{ freq: 320, endFreq: 560, duration: 0.08, type: 'sine', gain: 0.18 }],
+  'manda-la-mappa-eco': [{ freq: 980, duration: 0.06, type: 'sine', gain: 0.16 }],
+  'al-patibolo-eco': [{ freq: 1100, endFreq: 450, duration: 0.08, type: 'triangle', gain: 0.2 }],
+  'comunicato-in-maiuscolo-eco': [{ freq: 440, duration: 0.1, type: 'triangle', gain: 0.18 }],
+  'governo-fantoccio-eco': [{ freq: 480, duration: 0.08, type: 'sine', gain: 0.18 }],
+  'ban-evasion-eco': [{ freq: 560, endFreq: 760, duration: 0.09, type: 'sine', gain: 0.18 }],
+  'ronin-eco': [{ freq: 360, duration: 0.12, type: 'sine', gain: 0.18 }],
+  'rivolta-eco': [{ freq: 180, duration: 0.14, type: 'triangle', gain: 0.16 }],
 };
 
 export const classico: Theme = {

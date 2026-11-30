@@ -256,6 +256,51 @@ describe('server HTTP e WebSocket', () => {
     await nextWhite.close();
   });
 
+  it('risponde 400 a un percorso con codifica malformata e 404 a un asset mancante', async () => {
+    const { base } = await startApp();
+    expect((await fetch(`${base}/%E0%A4%A`)).status).toBe(400);
+    for (const path of ['/nope.svg', '/assets/nope.js', '/x.css', '/x.wasm', '/x.png', '/x.ico']) {
+      expect((await fetch(`${base}${path}`)).status).toBe(404);
+    }
+  });
+
+  it('la rivincita di una partita Caos resta in Modalità Caos', async () => {
+    const { base, port } = await startApp();
+    const created = await createGame(base, { name: 'Anna', color: 'white', tc: '10+0', variant: 'discepoli', chaos: true });
+    const { id, token } = created.body as unknown as { id: string; token: string };
+    const white = await openClient(port, id);
+    white.send({ t: 'hello', token });
+    await white.waitFor(latestState, 'bianco');
+    const black = await openClient(port, id);
+    black.send({ t: 'join', name: 'Bruno' });
+    await black.waitFor((client) => client.joined, 'iscrizione');
+    await white.waitFor((client) => (latestState(client)?.chaos ? true : undefined), 'partita Caos');
+
+    for (let i = 0; i < 6; i += 1) {
+      const draft = await white.waitFor(
+        (client) => (latestState(client)?.draft?.index === i ? latestState(client)!.draft : undefined),
+        `scelta ${i}`,
+      );
+      (draft.turn === 'white' ? white : black).send({ t: 'draftPick', id: draft.available[0] });
+    }
+    await white.waitFor((client) => (latestState(client)?.status === 'playing' ? true : undefined), 'partita avviata');
+    white.send({ t: 'resign' });
+    await white.waitFor((client) => (latestState(client)?.status === 'ended' ? true : undefined), 'fine partita');
+
+    white.send({ t: 'rematch', a: 'offer' });
+    await black.waitFor((client) => (latestState(client)?.rematch.offeredBy === 'white' ? true : undefined), 'proposta');
+    black.send({ t: 'rematch', a: 'accept' });
+    const moved = await white.waitFor((client) => client.moveTo, 'passaggio del bianco');
+    const next = await openClient(port, moved.id);
+    next.send({ t: 'hello', token: moved.token });
+    const view = await next.waitFor(latestState, 'nuova partita');
+    expect(view.chaos).toBeTruthy();
+
+    await white.close();
+    await black.close();
+    await next.close();
+  });
+
   it('chiude la connessione se il messaggio è troppo grande', async () => {
     const { base, port } = await startApp();
     const created = await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'classic' });

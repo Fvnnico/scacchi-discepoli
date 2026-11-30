@@ -8,6 +8,7 @@ import { MAX_WS_PAYLOAD } from '../shared/protocol.ts';
 import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
 import type { Color } from '../shared/variant.ts';
 import { opposite } from '../shared/variant.ts';
+import { pickChaosModifier } from '../shared/caos.ts';
 import { applyResultToSeries, type Game } from './game.ts';
 import { newToken } from './ids.ts';
 import { RateLimiter } from './limits.ts';
@@ -304,15 +305,23 @@ export class Hub {
         theme: game.theme,
         tcId: game.tcId,
         visibility: game.visibility,
+        // Rivincita Caos: modificatore sempre nuovo, così ogni partita della serie è fresca.
+        chaos: game.chaos ? pickChaosModifier() : null,
       });
       const series = applyResultToSeries(
-        { seriesOrder: game.seriesOrder, seriesWins: game.seriesWins, seriesDraws: game.seriesDraws },
+        {
+          seriesOrder: game.seriesOrder,
+          seriesWins: game.seriesWins,
+          seriesDraws: game.seriesDraws,
+          ...(game.seriesFirstColor ? { seriesFirstColor: game.seriesFirstColor } : {}),
+        },
         game.seats,
         game.result!,
       );
       next.seriesOrder = series.seriesOrder;
       next.seriesWins = series.seriesWins;
       next.seriesDraws = series.seriesDraws;
+      next.seriesFirstColor = series.seriesFirstColor ?? null;
       const token = newToken();
       next.seat(opposite(color), game.seats[color]!.name, token, now);
       game.rematchId = next.id;

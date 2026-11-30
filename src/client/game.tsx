@@ -174,15 +174,20 @@ interface DraftScreenProps {
   draft: DraftView;
   io: Color | null;
   tick: number;
+  receivedAt: number;
   connected: boolean;
   onPick: (id: AbilityId) => void;
 }
 
-const DraftScreen = ({ view, draft, io, tick, connected, onPick }: DraftScreenProps) => {
+const DraftScreen = ({ view, draft, io, tick, receivedAt, connected, onPick }: DraftScreenProps) => {
   const mioTurno = io !== null && draft.turn === io && connected;
   const secondoPickConsecutivo = mioTurno && (draft.index === 2 || draft.index === 4);
   const nomeDiTurno = view.seats[draft.turn]?.name ?? nomeColore(draft.turn);
-  const rimastiMs = draft.deadline === null ? DRAFT_PICK_MS : Math.max(0, draft.deadline - tick);
+  // Il tempo residuo arriva dal server (msLeft) e si conta dall'istante di ricezione: nessuna dipendenza dall'orologio del client.
+  const rimastiMs =
+    draft.deadline === null
+      ? DRAFT_PICK_MS
+      : Math.max(0, draft.msLeft !== undefined && draft.msLeft !== null ? receivedAt + draft.msLeft - tick : draft.deadline - tick);
   const secondi = Math.ceil(rimastiMs / 1000);
   const percent = Math.max(0, Math.min(100, (rimastiMs / DRAFT_PICK_MS) * 100));
   const coloreAvversario: Color = io ? opposite(io) : 'black';
@@ -541,7 +546,11 @@ export const GamePage = ({ id }: { id: string }) => {
     const prev = seenDraws.current;
     seenDraws.current = myState.drawsUsed;
     if (prev !== null && myState.drawsUsed > prev && myState.lastDrawn) {
-      setToast(`Scacco! Hai pescato ${NOME_ABILITA[myState.lastDrawn]}`);
+      const nome = NOME_ABILITA[myState.lastDrawn];
+      const piu = myState.drawsUsed - prev > 1 ? ` (+${myState.drawsUsed - prev - 1} carte)` : '';
+      // Scacco sulla posizione viva = pescata da scacco; altrimenti è una pescata Caos/bonus.
+      const daScacco = gioco?.positions[liveIndex]?.isCheck === true;
+      setToast(daScacco ? `Scacco! Hai pescato ${nome}${piu}` : `Bonus Caos! Hai pescato ${nome}${piu}`);
     }
   }, [view?.extra?.abilities.white.drawsUsed, view?.extra?.abilities.black.drawsUsed, io]);
 
@@ -885,6 +894,7 @@ export const GamePage = ({ id }: { id: string }) => {
             draft={view.draft}
             io={io}
             tick={tick}
+            receivedAt={receivedAt}
             connected={status === 'open'}
             onPick={(aid) => invia({ t: 'draftPick', id: aid })}
           />

@@ -28,6 +28,7 @@ export const alPatibolo: AbilityModule = {
   id: 'al-patibolo',
   characterId: 'jodus',
   text: 'Esegue un pedone avversario adiacente a una delle tue torri.',
+  targetKind: 'square',
 
   targets(ctx: AbilityQueryContext): string[] {
     return candidateSquares(ctx);

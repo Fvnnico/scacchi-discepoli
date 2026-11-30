@@ -1,14 +1,47 @@
-import type { Role } from 'chessops/types';
+import type { Board } from 'chessops/board';
+import type { Role, SquareName } from 'chessops/types';
 import { makeSquare, parseSquare, squareFile, squareRank } from 'chessops/util';
 import { isZenCorner, neighbors, straightRays } from '../geometry.ts';
 import { opposite } from '../variant.ts';
+import type { Color } from '../variant.ts';
 import type { AbilityApplyContext, AbilityModule, AbilityQueryContext } from '../ability.ts';
 import type { AbilityPayload, EcoAbilityId } from '../discepoli-types.ts';
-import { knightJumps } from './ban-evasion.ts';
-import { pushDest } from './fuori-dai-piedi.ts';
-import { canAdvance } from './rivolta.ts';
 
-const stepBack = (color: 'white' | 'black'): number => (color === 'white' ? -1 : 1);
+const stepBack = (color: Color): number => (color === 'white' ? -1 : 1);
+
+const pushDest = (from: number, target: number): number | undefined => {
+  const df = Math.sign(squareFile(target) - squareFile(from));
+  const dr = Math.sign(squareRank(target) - squareRank(from));
+  const nf = squareFile(target) + df;
+  const nr = squareRank(target) + dr;
+  if (nf < 0 || nf > 7 || nr < 0 || nr > 7) return undefined;
+  return nf + 8 * nr;
+};
+
+const canAdvance = (board: Board, sq: number, color: Color): boolean => {
+  const destRank = squareRank(sq) + (color === 'white' ? 1 : -1);
+  if (destRank <= 0 || destRank >= 7) return false;
+  return !board.occupied.has(squareFile(sq) + 8 * destRank);
+};
+
+const KNIGHT_DELTAS: Array<[number, number]> = [
+  [1, 2], [2, 1], [2, -1], [1, -2],
+  [-1, -2], [-2, -1], [-2, 1], [-1, 2],
+];
+
+const knightJumps = (from: string): string[] => {
+  const sq = parseSquare(from);
+  if (sq === undefined) return [];
+  const f = squareFile(sq);
+  const r = squareRank(sq);
+  const out: string[] = [];
+  for (const [df, dr] of KNIGHT_DELTAS) {
+    const nf = f + df;
+    const nr = r + dr;
+    if (nf >= 0 && nf <= 7 && nr >= 0 && nr <= 7) out.push(makeSquare(nf + 8 * nr));
+  }
+  return out;
+};
 
 const orthogonal = (from: string, to: string): boolean => {
   const a = parseSquare(from)!;
@@ -42,6 +75,7 @@ const fuoriDaiPiediEco: AbilityModule = {
         if (!piece || piece.color !== enemy || piece.role !== 'pawn') continue;
         const dest = pushDest(queen, sq);
         if (dest === undefined || isZenCorner(makeSquare(dest)) || ctx.board.occupied.has(dest)) continue;
+        if (squareRank(dest) === 0 || squareRank(dest) === 7) continue;
         seen.add(sq);
         count++;
       }
@@ -62,6 +96,7 @@ const fuoriDaiPiediEco: AbilityModule = {
         if (!piece || piece.color !== enemy || piece.role !== 'pawn') continue;
         const dest = pushDest(queen, sq);
         if (dest === undefined || isZenCorner(makeSquare(dest)) || ctx.board.occupied.has(dest)) continue;
+        if (squareRank(dest) === 0 || squareRank(dest) === 7) continue;
         seen.add(sq);
         moves.push([sq, dest]);
       }
@@ -77,7 +112,7 @@ const fuoriDaiPiediEco: AbilityModule = {
 /** 2. Manda la mappa (Eco) — attraversa 1 pezzo in linea retta ma solo su casa libera (niente cattura). */
 const mandaEcoDests = (ctx: AbilityQueryContext, from: string): string[] => {
   const out: string[] = [];
-  for (const ray of straightRays(from)) {
+  for (const ray of straightRays(from as SquareName)) {
     let jumped = 0;
     for (const sq of ray) {
       const occupied = ctx.board.occupied.has(parseSquare(sq)!);
@@ -94,7 +129,7 @@ const mandaEcoDests = (ctx: AbilityQueryContext, from: string): string[] => {
 
 const mandaEcoOrient = (ctx: AbilityQueryContext, payload: AbilityPayload): [string, string] | null => {
   if (payload.type !== 'squarePair') return null;
-  const rooks = [...ctx.board.rook.intersect(ctx.board[ctx.color])].map(makeSquare);
+  const rooks: string[] = [...ctx.board.rook.intersect(ctx.board[ctx.color])].map(makeSquare);
   for (const [r, d] of [
     [payload.a, payload.b],
     [payload.b, payload.a],
@@ -162,8 +197,7 @@ const alPatiboloEco: AbilityModule = {
 
   apply(ctx: AbilityApplyContext, payload: AbilityPayload): string {
     if (payload.type !== 'square') throw new Error('payload non valido per al-patibolo-eco');
-    const removed = ctx.board.take(parseSquare(payload.square)!);
-    if (removed) ctx.extra.capturedOwn[removed.color].push(removed.role);
+    ctx.board.take(parseSquare(payload.square)!);
     return `Al patibolo (Eco) — pedone eliminato su ${payload.square}`;
   },
 };
