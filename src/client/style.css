@@ -2079,3 +2079,14 @@ legend.label {
     transition-duration: 0.001ms !important;
   }
 }
+
+.banner.is-chaos {
+  background: color-mix(in srgb, var(--accent, #c9a227) 22%, transparent);
+  border: 1px solid var(--accent, #c9a227);
+}
+.chaos-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}

@@ -90,3 +90,19 @@ I pezzi placeholder del tema "Classico" sono il set **cburnett** di Colin M.L. B
 lichess), usati in attesa delle caricature originali della Fase 2.
 
 Grazie al team di lichess.org per aver reso pubblico questo lavoro.
+
+## Modalità Caos
+
+Opzione facoltativa alla creazione di una partita Discepoli: viene estratto **un modificatore globale casuale**, annunciato in un badge in partita. Tutti i modificatori agiscono solo su carte/bozza (mai sulla scacchiera, quindi nessuno stallo collaterale) e la pescata resta limitata a 5 per giocatore.
+
+| Modificatore | Effetto |
+| --- | --- |
+| Scacco = 2 carte | ogni scacco pesca 2 carte (entro il tetto di 5) |
+| Mano iniziale +1 | quarta carta casuale dopo la bozza, non conta come pescata |
+| Doppioni consentiti | nella bozza si può copiare l'avversario (non se stessi) |
+| Ronin gratis | un Ronin in più in mano per ciascuno |
+| Santuario ZEN | muovere su a1/h8 pesca una carta |
+| Primo sangue | la prima cattura di ciascuno pesca una carta |
+| Pioggia di carte | alla 10ª, 20ª... mossa propria si pesca una carta |
+
+Il modificatore e le carte extra sono salvati nello snapshot (`chaos`, `bonusCards`, `drawsMore`): `restore()` li riapplica senza rng.

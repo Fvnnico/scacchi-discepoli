@@ -1,3 +1,4 @@
+import type { ChaosId } from '../shared/caos.ts';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Visibility } from '../shared/protocol.ts';
@@ -33,7 +34,7 @@ export class Store {
     return [...this.games.values()];
   }
 
-  create(params: { createdAt: number; variant: string; theme: string; tcId: string; visibility: Visibility }): Game {
+  create(params: { createdAt: number; variant: string; theme: string; tcId: string; visibility: Visibility; chaos?: ChaosId | null }): Game {
     let id = newGameId();
     while (this.games.has(id)) id = newGameId();
     const game = new Game({
@@ -42,6 +43,7 @@ export class Store {
       theme: params.theme,
       tcId: params.tcId,
       visibility: params.visibility,
+      chaos: params.chaos ?? null,
       createdAt: params.createdAt,
     });
     this.games.set(id, game);
