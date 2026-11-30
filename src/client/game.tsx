@@ -14,11 +14,12 @@ import { getVariant, VARIANTS } from '../shared/variants.ts';
 import { gameUrl, navigate } from './app.tsx';
 import { CodexButton } from './codex.tsx';
 import { Board, type BoardTargeting, type Premove } from './board.tsx';
+import { bot } from './bot/manager.ts';
 import { capturedTrophies, materialValue, pieceIconUrl, ROLE_DISPLAY_ORDER } from './material.ts';
 import { GameSocket, type ConnectionStatus } from './net.ts';
 import { characterArtUrl, computeIdentities, pieceArtUrl, squaresChanged } from './pieceIdentity.ts';
 import { SoundPlayer } from './sound.ts';
-import { getName, getToken, saveName, saveToken } from './storage.ts';
+import { getBotConfig, getName, getToken, saveName, saveToken } from './storage.ts';
 import { ERRORI, formatClock, NOME_ABILITA, NOME_RUOLO, nomeColore, risultato, tempoLabel } from './texts.ts';
 import { ThemePicker } from './themePicker.tsx';
 
@@ -77,9 +78,11 @@ interface RigheProps {
   theme: Theme;
   trofei: Role[];
   vantaggio: number | null;
+  /** Vero se questo è il bot e sta calcolando la mossa. */
+  pensa?: boolean;
 }
 
-const PlayerRow = ({ view, color, cloccando, attivo, sotto, theme, trofei, vantaggio }: RigheProps) => {
+const PlayerRow = ({ view, color, cloccando, attivo, sotto, theme, trofei, vantaggio, pensa }: RigheProps) => {
   const seat = view.seats[color];
   const abilita = view.extra?.abilities[color];
   const mostraCarteCoperte = view.status === 'playing' && abilita && view.you !== color;
@@ -92,6 +95,11 @@ const PlayerRow = ({ view, color, cloccando, attivo, sotto, theme, trofei, vanta
         <span class={`dot ${color}`} />
         <span class="player-name">{seat?.name ?? nomeColore(color)}</span>
         {seat && !seat.connected ? <span class="away">non connesso</span> : null}
+        {pensa ? (
+          <span class="bot-thinking" role="status" data-testid="bot-thinking">
+            Il bot sta pensando…
+          </span>
+        ) : null}
         {mostraCarteCoperte ? (
           <span
             class="hand-meta"
@@ -304,11 +312,20 @@ export const GamePage = ({ id }: { id: string }) => {
   const [reviewIndex, setReviewIndex] = useState<number | null>(null);
   const [premove, setPremove] = useState<Premove | null>(null);
   const [cancelPremoveToken, setCancelPremoveToken] = useState(0);
+  const [botPensa, setBotPensa] = useState(bot.isThinking());
   const socket = useRef<GameSocket | null>(null);
   const sound = useRef(new SoundPlayer());
   const seenMoves = useRef<number | null>(null);
   const seenDraws = useRef<number | null>(null);
   const listeMosse = useRef<HTMLOListElement>(null);
+
+  // Partita contro il bot: il bot è un secondo giocatore gestito nel browser (Web Worker con Stockfish).
+  const contro_bot = getBotConfig(id) !== null;
+  useEffect(() => {
+    if (getBotConfig(id)) bot.ensure(id);
+    else if (bot.currentGame() !== null && bot.currentGame() !== id && !bot.isHandingOffTo(id)) bot.stop();
+    return bot.subscribe(setBotPensa);
+  }, [id]);
 
   useEffect(() => {
     seenMoves.current = null;
@@ -326,6 +343,7 @@ export const GamePage = ({ id }: { id: string }) => {
       },
       onMoveTo: (nextId, token) => {
         saveToken(nextId, token);
+        if (getBotConfig(id)) bot.handoff(id, nextId);
         navigate(`/partita/${nextId}`);
       },
       onError: (code) => setError(ERRORI[code] ?? 'Qualcosa non ha funzionato.'),
@@ -791,6 +809,7 @@ export const GamePage = ({ id }: { id: string }) => {
                   ? vantaggioMateriale
                   : null
             }
+            pensa={contro_bot && botPensa && view.you !== (orientamento === 'white' ? 'black' : 'white')}
           />
           <div class="board-wrap">
             <Board
@@ -857,6 +876,7 @@ export const GamePage = ({ id }: { id: string }) => {
                   ? -vantaggioMateriale
                   : null
             }
+            pensa={contro_bot && botPensa && view.you !== orientamento}
           />
         </section>
 

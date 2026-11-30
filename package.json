@@ -10,10 +10,11 @@
   },
   "scripts": {
     "dev": "npm run build:server && node dist/server/main.js",
-    "dev:client": "vite",
+    "dev:client": "npm run engine && vite",
+    "engine": "node scripts/copy-stockfish.mjs",
     "dev:server": "node --watch src/server/main.ts",
     "build": "npm run build:client && npm run build:server",
-    "build:client": "vite build",
+    "build:client": "npm run engine && vite build",
     "build:server": "esbuild src/server/main.ts --bundle --platform=node --format=esm --target=node24 --external:ws --external:bufferutil --external:utf-8-validate --outfile=dist/server/main.js",
     "start": "node dist/server/main.js",
     "typecheck": "tsc --noEmit",
@@ -25,6 +26,7 @@
     "chessground": "9.2.1",
     "chessops": "0.15.1",
     "preact": "11.2.0",
+    "stockfish": "^19.0.1",
     "ws": "8.23.0"
   },
   "devDependencies": {
