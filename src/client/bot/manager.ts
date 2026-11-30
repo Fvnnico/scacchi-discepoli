@@ -124,6 +124,7 @@ class BotRunner {
       },
       onStatus: () => undefined,
       onGone: () => this.stop(),
+      onEmote: () => undefined,
     });
     this.socket = socket;
     socket.connect();
