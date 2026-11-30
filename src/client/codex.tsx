@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ABILITIES } from '../shared/abilities/index.ts';
 import { CHARACTERS } from '../shared/characters/index.ts';
 import { MAX_DRAWS_PER_PLAYER } from '../shared/discepoli-types.ts';
@@ -28,7 +28,7 @@ export const CodexButton = ({ class: cls = 'ghost' }: { class?: string }) => {
 
 const CodexDialog = ({ onClose }: { onClose(): void }) => {
   const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     closeRef.current?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();

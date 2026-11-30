@@ -102,16 +102,17 @@ export const Board = (props: BoardProps) => {
   }, [props.highlightSquares, props.targeting?.arrows]);
 
   const targeting = props.targeting ?? null;
+  // Il listener di Esc è registrato una volta sola al mount (non quando compare il targeting):
+  // gli effetti di Preact girano dopo il paint e un Esc rapido su un runner lento andava perso.
   const onCancel = useRef<(() => void) | null>(null);
   onCancel.current = targeting ? targeting.onCancel : null;
   useEffect(() => {
-    if (!targeting) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onCancel.current?.();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [!!targeting]);
+  }, []);
 
   useEffect(() => {
     if (!host.current || props.theme.pieceSet !== 'discepoli') return;

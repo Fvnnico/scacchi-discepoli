@@ -1,7 +1,7 @@
-﻿import { expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { clickSquare, creaPartita, entraInPartita } from './helpers.ts';
 
-test('due amici giocano a Discepoli e usano due abilitÃ  diverse', async ({ browser }) => {
+test('due amici giocano a Discepoli e usano due abilità diverse', async ({ browser }) => {
   const anna = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const bruno = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const paginaAnna = await anna.newPage();
