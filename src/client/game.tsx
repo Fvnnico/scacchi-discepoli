@@ -992,7 +992,11 @@ export const GamePage = ({ id }: { id: string }) => {
             pensa={contro_bot && botPensa && view.you !== (orientamento === 'white' ? 'black' : 'white')}
           />
           {incomingEmote ? (
-            <div class={`emote-bubble ${incomingEmote.from === 'spectator' ? 'is-spectator' : ''}`} aria-live="polite">
+            <div
+              class={`emote-bubble ${incomingEmote.from === 'spectator' ? 'is-spectator' : ''}`}
+              data-emote={incomingEmote.id}
+              aria-live="polite"
+            >
               <EmoteIcon id={incomingEmote.id} />
               <span>
                 {incomingEmote.from === 'spectator' ? 'Pubblico · ' : ''}
@@ -1074,7 +1078,12 @@ export const GamePage = ({ id }: { id: string }) => {
             pensa={contro_bot && botPensa && view.you !== orientamento}
           />
           {myEmote ? (
-            <div class="emote-bubble is-mine" data-testid="my-emote-bubble" aria-live="polite">
+            <div
+              class="emote-bubble is-mine"
+              data-testid="my-emote-bubble"
+              data-emote={myEmote.id}
+              aria-live="polite"
+            >
               <EmoteIcon id={myEmote.id} />
               <span>{EMOTE_META[myEmote.id].label}</span>
             </div>

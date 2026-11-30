@@ -27,9 +27,19 @@ test('emote tra due client con icone SVG, cooldown e silenzia avversario', async
   const btnScacco = paginaAnna.getByRole('button', { name: 'Scacco!' });
   await btnScacco.click();
 
+  // Il bottone cliccato ha un piccolo feedback animato al click (controllato subito, dura ~280ms).
+  const btnAnimName = await btnScacco.evaluate((el) => getComputedStyle(el).animationName);
+  expect(btnAnimName).toBe('emote-btn-pop');
+
   const bubbleAnna = paginaAnna.getByTestId('my-emote-bubble');
   await expect(bubbleAnna).toBeVisible();
   await expect(bubbleAnna).toContainText('Scacco!');
+
+  // La bolla ha un'animazione divertente attiva (non "none") specifica per l'emote scacco.
+  const animNameAnna = await bubbleAnna.evaluate((el) => getComputedStyle(el).animationName);
+  expect(animNameAnna).toBe('emote-anim-scacco');
+  const animPlayingAnna = await bubbleAnna.evaluate((el) => el.getAnimations().length > 0);
+  expect(animPlayingAnna).toBe(true);
 
   // Cooldown attivo subito dopo l'invio su Anna.
   await expect(btnScacco).toBeDisabled();
@@ -39,6 +49,10 @@ test('emote tra due client con icone SVG, cooldown e silenzia avversario', async
   await expect(bubbleBruno).toBeVisible();
   await expect(bubbleBruno).toContainText('Scacco!');
   await expect(bubbleBruno.locator('img.emote-icon')).toHaveAttribute('src', '/emotes/scacco.svg');
+
+  // Anche sul lato di Bruno la bolla dell'avversario è animata.
+  const animNameBruno = await bubbleBruno.evaluate((el) => getComputedStyle(el).animationName);
+  expect(animNameBruno).toBe('emote-anim-scacco');
 
   // Bruno silenzia le reazioni dell'avversario.
   await paginaBruno.getByRole('button', { name: /Silenzia le reazioni/ }).click();
@@ -50,6 +64,35 @@ test('emote tra due client con icone SVG, cooldown e silenzia avversario', async
   await paginaAnna.getByRole('button', { name: 'GG' }).click();
   await paginaBruno.waitForTimeout(400);
   await expect(bubbleBruno).toHaveCount(0);
+
+  await anna.close();
+  await bruno.close();
+});
+
+test('con Animazioni ridotte la bolla delle emote usa solo una dissolvenza semplice', async ({ browser }) => {
+  const anna = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const bruno = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const paginaAnna = await anna.newPage();
+  const paginaBruno = await bruno.newPage();
+
+  const link = await creaPartita(paginaAnna, 'Anna');
+  await entraInPartita(paginaBruno, link, 'Bruno');
+
+  // Anna attiva "Animazioni ridotte" dal popover audio.
+  await paginaAnna.locator('.audio-control button').first().click();
+  await paginaAnna.getByLabel('Animazioni ridotte').check();
+  await expect(paginaAnna.locator('html')).toHaveAttribute('data-reduced-motion', 'true');
+  await paginaAnna.keyboard.press('Escape');
+
+  await paginaAnna.getByRole('button', { name: 'GG' }).click();
+  const bubbleAnna = paginaAnna.getByTestId('my-emote-bubble');
+  await expect(bubbleAnna).toBeVisible();
+
+  // Con le animazioni ridotte la bolla usa la dissolvenza semplice, non quella divertente per tipo.
+  const animNameReduced = await bubbleAnna.evaluate((el) => getComputedStyle(el).animationName);
+  expect(animNameReduced).toBe('emote-fade-simple');
+  const transformReduced = await bubbleAnna.evaluate((el) => getComputedStyle(el).transform);
+  expect(transformReduced).toBe('none');
 
   await anna.close();
   await bruno.close();

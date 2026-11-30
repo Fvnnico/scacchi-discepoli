@@ -26,6 +26,7 @@ interface PickerProps {
 export const EmotePicker = ({ onSend, cooldownMs }: PickerProps) => {
   const [lastSentAt, setLastSentAt] = useState(0);
   const [, setTick] = useState(0);
+  const [poppedId, setPoppedId] = useState<EmoteId | null>(null);
   const now = Date.now();
   const onCooldown = now - lastSentAt < cooldownMs;
 
@@ -33,7 +34,9 @@ export const EmotePicker = ({ onSend, cooldownMs }: PickerProps) => {
     if (onCooldown) return;
     onSend(id);
     setLastSentAt(Date.now());
+    setPoppedId(id);
     setTimeout(() => setTick((t) => t + 1), cooldownMs);
+    setTimeout(() => setPoppedId((current) => (current === id ? null : current)), 280);
   };
 
   return (
@@ -42,7 +45,7 @@ export const EmotePicker = ({ onSend, cooldownMs }: PickerProps) => {
         <button
           key={id}
           type="button"
-          class="emote-btn ghost"
+          class={`emote-btn ghost ${poppedId === id ? 'is-popped' : ''}`.trim()}
           disabled={onCooldown}
           title={EMOTE_META[id].label}
           aria-label={EMOTE_META[id].label}
