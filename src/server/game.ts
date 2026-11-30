@@ -3,7 +3,15 @@ import { decodeAction, encodeAbilityAction } from '../shared/discepoli-types.ts'
 import type { AbilityId, AbilityPayload } from '../shared/discepoli-types.ts';
 import { automaticOutcome } from '../shared/rules.ts';
 import { getTimeControl, type TimeControl } from '../shared/timecontrols.ts';
-import type { DiscepoliExtraView, GameResult, GameView, LobbyRoom, PlayerAbilityView, Visibility } from '../shared/protocol.ts';
+import type {
+  DiscepoliExtraView,
+  GameResult,
+  GameView,
+  LobbyRoom,
+  PlayerAbilityView,
+  SeriesScoreView,
+  Visibility,
+} from '../shared/protocol.ts';
 import { cleanName } from '../shared/text.ts';
 import type { Color, Position, Variant } from '../shared/variant.ts';
 import { opposite } from '../shared/variant.ts';
@@ -54,6 +62,37 @@ export interface GameSnapshot {
   draftDeadline: number | null;
   /** Carta pescata per scacco ad ogni semimossa (null se quella mossa non ha dato scacco), parallelo a moves. */
   draws: (AbilityId | null)[];
+  /** Punteggio di serie riportato dalla partita precedente della catena di rivincite. */
+  seriesOrder: [string, string] | null;
+  seriesWins: Record<string, number>;
+  seriesDraws: number;
+}
+
+/**
+ * Calcola il punteggio di serie da riportare nella prossima partita della catena di
+ * rivincite, aggiungendo il risultato appena ottenuto in questa. I nomi (non i colori,
+ * che si scambiano ad ogni rivincita) identificano i due giocatori attraverso la serie.
+ */
+export function applyResultToSeries(
+  current: { seriesOrder: [string, string] | null; seriesWins: Record<string, number>; seriesDraws: number },
+  seats: Record<Color, SeatInfo | null>,
+  result: GameResult,
+): { seriesOrder: [string, string] | null; seriesWins: Record<string, number>; seriesDraws: number } {
+  const white = seats.white?.name;
+  const black = seats.black?.name;
+  if (!white || !black) return current;
+  // Una stanza vuota chiusa automaticamente non è una partita giocata: non conta.
+  if (result.reason === 'abandoned' && result.winner === null) return current;
+  const order = current.seriesOrder ?? [white, black];
+  if (result.winner === null) {
+    return { seriesOrder: order, seriesWins: current.seriesWins, seriesDraws: current.seriesDraws + 1 };
+  }
+  const winnerName = result.winner === 'white' ? white : black;
+  return {
+    seriesOrder: order,
+    seriesWins: { ...current.seriesWins, [winnerName]: (current.seriesWins[winnerName] ?? 0) + 1 },
+    seriesDraws: current.seriesDraws,
+  };
 }
 
 export type ActionError = string;
@@ -87,6 +126,10 @@ export class Game {
   rematchOfferedBy: Color | null = null;
   rematchId: string | null = null;
   rematchToken: string | null = null;
+  /** Punteggio di serie riportato dalla partita precedente della catena di rivincite; null prima della prima rivincita. */
+  seriesOrder: [string, string] | null = null;
+  seriesWins: Record<string, number> = {};
+  seriesDraws = 0;
 
   readonly needsDraft: boolean;
   draftChosen: Record<Color, AbilityId[]> = { white: [], black: [] };
@@ -171,6 +214,9 @@ export class Game {
     game.rematchOfferedBy = snapshot.rematchOfferedBy;
     game.rematchId = snapshot.rematchId;
     game.rematchToken = snapshot.rematchToken ?? null;
+    game.seriesOrder = snapshot.seriesOrder ?? null;
+    game.seriesWins = { ...(snapshot.seriesWins ?? {}) };
+    game.seriesDraws = snapshot.seriesDraws ?? 0;
     game.updatedAt = snapshot.updatedAt;
     if (game.status() !== 'playing') game.runningSince = null;
     return game;
@@ -199,6 +245,9 @@ export class Game {
       draftIndex: this.draftIndex,
       draftDeadline: this.draftDeadline,
       draws: [...this.draws],
+      seriesOrder: this.seriesOrder,
+      seriesWins: { ...this.seriesWins },
+      seriesDraws: this.seriesDraws,
     };
   }
 
@@ -574,6 +623,13 @@ export class Game {
     return { abilities: { white: build('white'), black: build('black') }, capturedOwn: extra.capturedOwn };
   }
 
+  /** Presente solo a partire dalla seconda partita di una serie di rivincite. */
+  seriesView(): SeriesScoreView | undefined {
+    if (!this.seriesOrder) return undefined;
+    const [a, b] = this.seriesOrder;
+    return { names: [a, b], wins: [this.seriesWins[a] ?? 0, this.seriesWins[b] ?? 0], draws: this.seriesDraws };
+  }
+
   viewFor(color: Color | null, now: number): GameView {
     const seat = (side: Color) =>
       this.seats[side] ? { name: this.seats[side]!.name, connected: this.connected(side) } : null;
@@ -612,6 +668,7 @@ export class Game {
             }
           : undefined,
       abilityPreview: status === 'playing' && color === this.turn ? this.position.abilityPreview?.() : undefined,
+      series: this.seriesView(),
     };
   }
 }

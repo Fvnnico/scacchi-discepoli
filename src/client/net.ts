@@ -1,4 +1,5 @@
 import type { ClientMessage, GameView } from '../shared/protocol.ts';
+import type { EmoteId } from '../shared/emotes.ts';
 import type { Color } from '../shared/variant.ts';
 
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
@@ -10,6 +11,7 @@ export interface Handlers {
   onError(code: string): void;
   onStatus(status: ConnectionStatus): void;
   onGone(): void;
+  onEmote(from: Color, id: EmoteId): void;
 }
 
 const MAX_BACKOFF = 4_000;
@@ -67,6 +69,9 @@ export class GameSocket {
           return;
         case 'error':
           this.handlers.onError(String(message.code));
+          return;
+        case 'emote':
+          this.handlers.onEmote(message.from as Color, message.id as EmoteId);
           return;
         default:
           return;

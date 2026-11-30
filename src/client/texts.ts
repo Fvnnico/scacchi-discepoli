@@ -38,6 +38,7 @@ export const ERRORI: Record<string, string> = {
   bozza_non_attiva: 'La bozza delle abilità non è attiva.',
   abilita_non_disponibile: 'Questa abilità non è disponibile.',
   abilita_illegale: 'Non puoi usare questa abilità su quel bersaglio.',
+  emote_troppo_presto: 'Aspetta un momento prima di un’altra reazione.',
 };
 
 export const MOTIVI: Record<string, string> = {
