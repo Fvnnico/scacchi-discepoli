@@ -24,6 +24,8 @@ const ALL_ABILITY_IDS = Object.keys(ABILITIES) as AbilityId[];
 export const ABANDON_MS = 60_000;
 /** Tempo dopo cui una stanza senza giocatori connessi (tutti disconnessi) si chiude automaticamente. */
 export const EMPTY_ROOM_CLOSE_MS = 2 * 60_000;
+/** Una stanza ancora in attesa dell'avversario resta aperta più a lungo (il creatore può uscire a mandare il link). */
+export const WAITING_EMPTY_CLOSE_MS = 30 * 60_000;
 
 /** Bozza delle abilità: alternata 1-2-2-1 (il bianco sceglie per primo), 3 scelte ciascuno su 9. */
 const DRAFT_ORDER: Color[] = ['white', 'black', 'black', 'white', 'white', 'black'];
@@ -68,6 +70,7 @@ export interface GameSnapshot {
   seriesOrder: [string, string] | null;
   seriesWins: Record<string, number>;
   seriesDraws: number;
+  seriesFirstColor?: Color | null;
   /** Modificatore Caos della partita (null = partita normale). */
   chaos?: ChaosId | null;
   /** Carte extra assegnate a fine bozza dal Caos (mano-piu-uno / ronin-gratis). */
@@ -81,25 +84,50 @@ export interface GameSnapshot {
  * rivincite, aggiungendo il risultato appena ottenuto in questa. I nomi (non i colori,
  * che si scambiano ad ogni rivincita) identificano i due giocatori attraverso la serie.
  */
+type SeriesState = {
+  seriesOrder: [string, string] | null;
+  seriesWins: Record<string, number>;
+  seriesDraws: number;
+  /** Solo per serie tra omonimi: colore del primo giocatore (seriesOrder[0]) nella partita appena giocata. */
+  seriesFirstColor?: Color;
+};
+
+/** Suffisso interno che distingue il secondo giocatore quando entrambi hanno lo stesso nome. */
+const HOMONYM_SUFFIX = '\u0000#2';
+export const displaySeriesName = (key: string): string =>
+  key.endsWith(HOMONYM_SUFFIX) ? key.slice(0, -HOMONYM_SUFFIX.length) : key;
+
 export function applyResultToSeries(
-  current: { seriesOrder: [string, string] | null; seriesWins: Record<string, number>; seriesDraws: number },
+  current: SeriesState,
   seats: Record<Color, SeatInfo | null>,
   result: GameResult,
-): { seriesOrder: [string, string] | null; seriesWins: Record<string, number>; seriesDraws: number } {
+): SeriesState {
   const white = seats.white?.name;
   const black = seats.black?.name;
   if (!white || !black) return current;
   // Una stanza vuota chiusa automaticamente non è una partita giocata: non conta.
   if (result.reason === 'abandoned' && result.winner === null) return current;
-  const order = current.seriesOrder ?? [white, black];
+  const homonyms = white === black;
+  // Le chiavi sono i nomi; tra omonimi il secondo giocatore ha un suffisso interno così i contatori restano distinti.
+  const order: [string, string] = current.seriesOrder ?? [white, homonyms ? black + HOMONYM_SUFFIX : black];
+  // Tra omonimi il nome non identifica nessuno: ci si affida al colore del primo giocatore (che si scambia ad ogni rivincita).
+  const firstColor: Color = current.seriesFirstColor ?? 'white';
+  const carry: Partial<SeriesState> = homonyms ? { seriesFirstColor: opposite(firstColor) } : {};
   if (result.winner === null) {
-    return { seriesOrder: order, seriesWins: current.seriesWins, seriesDraws: current.seriesDraws + 1 };
+    return { seriesOrder: order, seriesWins: current.seriesWins, seriesDraws: current.seriesDraws + 1, ...carry };
   }
-  const winnerName = result.winner === 'white' ? white : black;
+  const winnerName = homonyms
+    ? result.winner === firstColor
+      ? order[0]
+      : order[1]
+    : result.winner === 'white'
+      ? white
+      : black;
   return {
     seriesOrder: order,
     seriesWins: { ...current.seriesWins, [winnerName]: (current.seriesWins[winnerName] ?? 0) + 1 },
     seriesDraws: current.seriesDraws,
+    ...carry,
   };
 }
 
@@ -145,6 +173,7 @@ export class Game {
   seriesOrder: [string, string] | null = null;
   seriesWins: Record<string, number> = {};
   seriesDraws = 0;
+  seriesFirstColor: Color | null = null;
 
   readonly needsDraft: boolean;
   draftChosen: Record<Color, AbilityId[]> = { white: [], black: [] };
@@ -243,6 +272,7 @@ export class Game {
     game.seriesOrder = snapshot.seriesOrder ?? null;
     game.seriesWins = { ...(snapshot.seriesWins ?? {}) };
     game.seriesDraws = snapshot.seriesDraws ?? 0;
+    game.seriesFirstColor = snapshot.seriesFirstColor ?? null;
     game.updatedAt = snapshot.updatedAt;
     if (game.status() !== 'playing') game.runningSince = null;
     return game;
@@ -274,6 +304,7 @@ export class Game {
       seriesOrder: this.seriesOrder,
       seriesWins: { ...this.seriesWins },
       seriesDraws: this.seriesDraws,
+      seriesFirstColor: this.seriesFirstColor,
       chaos: this.chaos,
       bonusCards: { white: [...this.bonusCards.white], black: [...this.bonusCards.black] },
       drawsMore: this.drawsMore.map((list) => [...list]),
@@ -613,6 +644,10 @@ export class Game {
     this.captureLog.pop();
     this.positions.pop();
     this.drawOffer = null;
+    // Chi ha annullato la propria mossa perde l'incremento che aveva guadagnato con essa (il tempo speso resta speso);
+    // l'orologio dell'avversario non era stato toccato. Poi il tempo riparte da chi deve rimuovere la mossa.
+    const incr = this.tc.incrementMs;
+    if (incr && this.clocks[requester] !== null) this.clocks[requester] = Math.max(0, this.clocks[requester]! - incr);
     this.runningSince = now;
     return null;
   }
@@ -648,7 +683,8 @@ export class Game {
       seated.length === 0
         ? this.updatedAt
         : Math.max(...seated.map((color) => this.presence[color].disconnectedAt ?? this.updatedAt));
-    if (now - lastActiveAt < EMPTY_ROOM_CLOSE_MS) return false;
+    const limit = this.status() === 'waiting' ? WAITING_EMPTY_CLOSE_MS : EMPTY_ROOM_CLOSE_MS;
+    if (now - lastActiveAt < limit) return false;
     this.finish({ winner: null, reason: 'abandoned' });
     this.updatedAt = now;
     return true;
@@ -697,7 +733,7 @@ export class Game {
   seriesView(): SeriesScoreView | undefined {
     if (!this.seriesOrder) return undefined;
     const [a, b] = this.seriesOrder;
-    return { names: [a, b], wins: [this.seriesWins[a] ?? 0, this.seriesWins[b] ?? 0], draws: this.seriesDraws };
+    return { names: [displaySeriesName(a), displaySeriesName(b)], wins: [this.seriesWins[a] ?? 0, this.seriesWins[b] ?? 0], draws: this.seriesDraws };
   }
 
   viewFor(color: Color | null, now: number): GameView {
@@ -736,6 +772,7 @@ export class Game {
               available: this.draftAvailable(),
               chosen: { white: [...this.draftChosen.white], black: [...this.draftChosen.black] },
               deadline: this.draftDeadline,
+              msLeft: this.draftDeadline === null ? null : Math.max(0, this.draftDeadline - now),
             }
           : undefined,
       abilityPreview: status === 'playing' && color === this.turn ? this.position.abilityPreview?.() : undefined,

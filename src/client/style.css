@@ -2544,6 +2544,32 @@ legend.label {
   }
 }
 
+/* Testo oro su sfondo beige: ottone scurito per un contrasto >= 4.5:1 (#6e4a0c su #e6d9be ~ 5.3:1). */
+:root[data-theme='pergamena'] {
+  --brass-text: #6e4a0c;
+}
+
+:root[data-theme='pergamena'] .wordmark .accent,
+:root[data-theme='pergamena'] .lede .accent {
+  color: var(--brass-text);
+}
+
+/* Il wordmark non va a capo su schermi stretti (390px): si riduce invece di spezzarsi. */
+.wordmark {
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .wordmark {
+    font-size: 0.98rem;
+    letter-spacing: 0;
+  }
+
+  .wordmark.small {
+    font-size: 0.85rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bot-thinking {
     animation: none;

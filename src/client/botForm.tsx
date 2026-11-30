@@ -23,6 +23,7 @@ export const BotForm = () => {
   const [level, setLevel] = useState(DEFAULT_BOT_LEVEL);
   const [variant, setVariant] = useState(VARIANTS[0]!.id);
   const [tc, setTc] = useState('none');
+  const [caos, setCaos] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,10 +39,11 @@ export const BotForm = () => {
       const response = await fetch('/api/partite', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: nome, color, tc, variant, visibility: 'private' }),
+        body: JSON.stringify({ name: nome, color, tc, variant, visibility: 'private', chaos: variant === 'discepoli' && caos }),
       });
       if (!response.ok) {
-        setError(ERRORI.troppe_partite ?? 'Non riesco a creare la partita.');
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        setError((body?.error && ERRORI[body.error]) || ERRORI.creazione_fallita!);
         return;
       }
       const created = (await response.json()) as CreateGameResponse;
@@ -125,6 +127,13 @@ export const BotForm = () => {
           ))}
         </div>
       </fieldset>
+
+      {variant === 'discepoli' ? (
+        <label class="field chaos-toggle">
+          <input type="checkbox" checked={caos} onChange={(event) => setCaos((event.target as HTMLInputElement).checked)} />
+          <span> Modalità Caos: un modificatore casuale per partita</span>
+        </label>
+      ) : null}
 
       <fieldset class="field">
         <legend class="label">Tempo</legend>

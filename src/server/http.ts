@@ -95,6 +95,8 @@ export interface App {
   close(): Promise<void>;
 }
 
+const ASSET_EXTENSIONS = new Set(['.svg', '.png', '.js', '.css', '.wasm', '.ico', '.map', '.json', '.woff', '.woff2', '.jpg', '.jpeg', '.webp']);
+
 export const createApp = ({ store, now = Date.now }: AppOptions): App => {
   const hub = new Hub(store, now);
   const createLimiter = new RateLimiter(60 * 60 * 1000, 30);
@@ -117,8 +119,10 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
     const game = gameId ? store.get(gameId) : undefined;
     const title = game ? gameTitle(game) : 'Scacchi dei Discepoli';
     const description = game
-      ? `Partita classica, ${timeControlLabel(game)}. Apri il link, scrivi il nome e si gioca.`
-      : 'Crea una partita, manda il link a un amico e giocate a scacchi.';
+      ? game.variantId === 'discepoli'
+        ? `Partita ai Discepoli, ${timeControlLabel(game)}. Apri il link, scrivi il nome e si gioca.`
+        : `Partita classica, ${timeControlLabel(game)}. Apri il link, scrivi il nome e si gioca.`
+      : 'Crea una partita, manda il link a un amico e giocate a scacchi, anche nella variante dei Discepoli.';
     const url = `${origin(req)}/partita/${gameId ?? ''}`;
     return base
       .replaceAll('__OG_TITLE__', escapeHtml(title))
@@ -226,7 +230,13 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
     void (async () => {
       try {
         const url = new URL(req.url ?? '/', origin(req));
-        const pathname = decodeURIComponent(url.pathname);
+        let pathname: string;
+        try {
+          pathname = decodeURIComponent(url.pathname);
+        } catch {
+          json(res, 400, { error: 'richiesta_non_valida' });
+          return;
+        }
         if (pathname === '/health') {
           json(res, 200, { status: 'ok', games: store.size });
           return;
@@ -244,6 +254,11 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
           return;
         }
         if (extname(pathname) && (await serveFile(req, res, pathname))) return;
+        // Un asset con estensione che non esiste è un 404 vero, non la pagina HTML dell'app.
+        if (ASSET_EXTENSIONS.has(extname(pathname).toLowerCase())) {
+          json(res, 404, { error: 'non_trovato' });
+          return;
+        }
         const match = /^\/partita\/([23456789a-z]{9})$/.exec(pathname);
         const html = await renderIndex(req, match ? match[1]! : null);
         res.writeHead(200, {

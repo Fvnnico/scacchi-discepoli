@@ -76,7 +76,8 @@ export const CreateForm = () => {
         body: JSON.stringify({ name: nome, color, tc, variant, visibility, chaos: variant === 'discepoli' && caos }),
       });
       if (!response.ok) {
-        setError(ERRORI.troppe_partite ?? 'Non riesco a creare la partita.');
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        setError((body?.error && ERRORI[body.error]) || ERRORI.creazione_fallita!);
         return;
       }
       const created = (await response.json()) as CreateGameResponse;

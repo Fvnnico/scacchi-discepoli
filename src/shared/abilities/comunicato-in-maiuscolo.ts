@@ -14,7 +14,8 @@ const retreatEnemyPawns = (board: Board, color: Color): number => {
     const file = squareFile(square);
     const rank = squareRank(square);
     const destRank = rank - dir;
-    if (destRank < 0 || destRank > 7) continue;
+    // Un pedone non può stare sulla 1ª/8ª traversa: lo salto invece di far fallire l'abilità.
+    if (destRank <= 0 || destRank >= 7) continue;
     const dest = file + 8 * destRank;
     if (board.occupied.has(dest)) continue;
     const piece = board.take(square);

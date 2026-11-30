@@ -45,6 +45,8 @@ export interface DraftView {
   available: AbilityId[];
   chosen: Record<Color, AbilityId[]>;
   deadline: number | null;
+  /** Millisecondi rimasti alla scelta secondo l'orologio del server (immune al drift del client). */
+  msLeft?: number | null;
 }
 
 /**

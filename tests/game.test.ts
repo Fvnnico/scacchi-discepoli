@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ABANDON_MS, DRAFT_PICK_MS, EMPTY_ROOM_CLOSE_MS, Game } from '../src/server/game.ts';
+import { ABANDON_MS, DRAFT_PICK_MS, EMPTY_ROOM_CLOSE_MS, WAITING_EMPTY_CLOSE_MS, Game } from '../src/server/game.ts';
 import { classicFromFen } from '../src/shared/classic.ts';
 import { discepoliFromFen } from '../src/shared/discepoli.ts';
 import { initialExtraState } from '../src/shared/discepoli-types.ts';
@@ -197,7 +197,7 @@ describe('partita', () => {
     expect(game.result).toEqual({ winner: null, reason: 'abandoned' });
   });
 
-  it('chiude una stanza in attesa se il creatore si disconnette per 2 minuti', () => {
+  it('chiude una stanza in attesa solo dopo 30 minuti di assenza del creatore', () => {
     const clock = fakeClock();
     const game = new Game({
       id: 'eeeeeeeee',
@@ -210,7 +210,13 @@ describe('partita', () => {
     game.join('Anna', 'token-white', clock.now());
     game.attach('white');
     game.detach('white', clock.now());
-    clock.advance(EMPTY_ROOM_CLOSE_MS);
+    // Dopo i 2 minuti delle partite avviate la stanza in attesa è ancora aperta (il creatore manda il link su WhatsApp).
+    clock.advance(EMPTY_ROOM_CLOSE_MS + 60_000);
+    expect(game.settleAbandoned(clock.now())).toBe(false);
+    expect(game.status()).toBe('waiting');
+    clock.advance(WAITING_EMPTY_CLOSE_MS - EMPTY_ROOM_CLOSE_MS - 60_000 - 1);
+    expect(game.settleAbandoned(clock.now())).toBe(false);
+    clock.advance(1);
     expect(game.settleAbandoned(clock.now())).toBe(true);
     expect(game.status()).toBe('ended');
     expect(game.result).toEqual({ winner: null, reason: 'abandoned' });

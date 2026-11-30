@@ -6,6 +6,7 @@ import { makeSanAndPlay } from 'chessops/san';
 import { isNormal, ROLES } from 'chessops/types';
 import { kingCastlesTo, makeUci, parseSquare, parseUci, squareFile, squareRank } from 'chessops/util';
 import { ABILITIES } from './abilities/index.ts';
+import { banEvasionPaths } from './abilities/ban-evasion.ts';
 import type { Action, AbilityId, AbilityPayload, DiscepoliExtraState, PlayerAbilityState } from './discepoli-types.ts';
 import { initialExtraState, MAX_DRAWS_PER_PLAYER } from './discepoli-types.ts';
 import type { Color, Outcome, Played, Position, Variant } from './variant.ts';
@@ -27,10 +28,12 @@ const cloneExtra = (extra: DiscepoliExtraState): DiscepoliExtraState => ({
 });
 
 /** Confronta il materiale di ciascun colore prima/dopo una mutazione e registra le catture proprie. */
-const recordCapturedOwn = (before: Board, after: Board, extra: DiscepoliExtraState): void => {
+const recordCapturedOwn = (before: Board, after: Board, extra: DiscepoliExtraState, promotedBy?: Color): void => {
   for (const color of ['white', 'black'] as const) {
     for (const role of ROLES) {
-      const lost = before[color].intersect(before[role]).size() - after[color].intersect(after[role]).size();
+      let lost = before[color].intersect(before[role]).size() - after[color].intersect(after[role]).size();
+      // Un pedone che promuove non è stato catturato: sparisce dalla scacchiera ma non va in capturedOwn.
+      if (role === 'pawn' && promotedBy === color && lost > 0) lost -= 1;
       for (let i = 0; i < lost; i += 1) extra.capturedOwn[color].push(role);
     }
   }
@@ -95,7 +98,7 @@ class DiscepoliPosition implements Position {
     const next = this.pos.clone();
     const san = makeSanAndPlay(next, move);
     const extraDraft = cloneExtra(this.extraState);
-    recordCapturedOwn(beforeBoard, next.board, extraDraft);
+    recordCapturedOwn(beforeBoard, next.board, extraDraft, isPawn && parsed.promotion ? this.pos.turn : undefined);
     return { position: new DiscepoliPosition(next, extraDraft, this.lenientHands), uci: makeUci(move), san, capture };
   }
 
@@ -111,8 +114,17 @@ class DiscepoliPosition implements Position {
     const state = this.extraState.abilities[color];
     if (!state.hand.includes(id)) return [];
     const raw = module.targets({ board: this.pos.board, extra: this.extraState, color });
-    if (id === 'al-patibolo') {
+    if (id === 'al-patibolo' || id === 'manda-la-mappa') {
       return raw.filter((square) => this.applyAbility(id, { type: 'square', square }) !== null);
+    }
+    if (id === 'ban-evasion') {
+      const paths = banEvasionPaths(this.fen, color);
+      return raw.filter((square) =>
+        paths.some(
+          ([origin, mid, final]) =>
+            final === square && this.applyAbility(id, { type: 'squares', squares: [origin, mid, final] }) !== null,
+        ),
+      );
     }
     return raw;
   }
