@@ -623,6 +623,81 @@ legend.label {
   border-color: var(--red);
 }
 
+/* -------- abbandona: bottone con bandiera + conferma inline a due click -------- */
+.resign-button {
+  background: var(--cream);
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.resign-button:hover {
+  background: var(--red);
+  color: var(--cream-2);
+}
+
+.resign-button .flag-icon {
+  flex: none;
+}
+
+.resign-confirm {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 2.5px solid var(--red);
+  border-radius: 14px;
+  background: var(--cream);
+  box-shadow: 0 3px 0 rgba(18, 10, 6, 0.3);
+  animation: resign-confirm-in 160ms ease;
+}
+
+.resign-confirm-label {
+  flex: 1;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.85rem;
+  color: var(--red-deep);
+}
+
+.resign-confirm-btn {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.8rem;
+  padding: 8px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: filter 140ms ease;
+}
+
+.resign-confirm-btn:hover {
+  filter: brightness(0.95);
+}
+
+.resign-confirm-btn.is-yes {
+  background: var(--red);
+  color: var(--cream-2);
+  box-shadow: 0 3px 0 var(--red-deep);
+}
+
+.resign-confirm-btn.is-no {
+  background: var(--cream-2);
+  color: var(--brown-deep);
+}
+
+@keyframes resign-confirm-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .hint {
   margin: 0;
   font-size: 0.86rem;

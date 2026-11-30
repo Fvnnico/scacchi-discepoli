@@ -5,7 +5,6 @@ import { TIME_CONTROLS } from '../shared/timecontrols.ts';
 import { MAX_NAME_LENGTH, cleanName } from '../shared/text.ts';
 import { VARIANTS } from '../shared/variants.ts';
 import { navigate } from './app.tsx';
-import { BotForm } from './botForm.tsx';
 import { bot } from './bot/manager.ts';
 import { CodexButton } from './codex.tsx';
 import { characterArtUrl } from './pieceIdentity.ts';
@@ -303,16 +302,10 @@ export const Home = () => {
             portano un potere speciale.
           </p>
           <div class="cta-row">
-            <button
-              class="btn btn-primary"
-              onClick={() => document.getElementById('crea')?.scrollIntoView({ behavior: 'smooth' })}
-            >
+            <button class="btn btn-primary" onClick={() => navigate('/gioca')}>
               Gioca ora
             </button>
-            <button
-              class="btn btn-dark"
-              onClick={() => document.getElementById('bot')?.scrollIntoView({ behavior: 'smooth' })}
-            >
+            <button class="btn btn-dark" onClick={() => navigate('/gioca?modo=bot')}>
               <img src="/icons/bot.svg" alt="" width="20" height="20" style="vertical-align:middle;margin-right:6px" />
               Gioca contro il Bot
             </button>
@@ -331,7 +324,8 @@ export const Home = () => {
           <h2 class="section-title">Come funziona</h2>
           <div class="how-steps">
             <p class="how-step">
-              <b class="n">1</b>Scegli nome, colore, tempo e modalità qui sotto, poi crea la partita.
+              <b class="n">1</b>Premi “Gioca ora”: scegli nome, colore, tempo e modalità nella pagina dedicata, poi
+              crea la partita.
             </p>
             <p class="how-step">
               <b class="n">2</b>Pubblica: finisce nella lobby e chiunque può entrare. Privata: manda il link al tuo
@@ -343,10 +337,6 @@ export const Home = () => {
             </p>
           </div>
         </section>
-
-        <CreateForm />
-
-        <BotForm />
       </main>
       <footer class="footer">
         <span>Scacchiera e regole da lichess · GPL-3.0</span>

@@ -2,9 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { clickSquare } from './helpers.ts';
 
 const avviaBot = async (page: Page, modo: string, livello: string) => {
-  await page.goto('/');
+  await page.goto('/gioca?modo=bot');
   const form = page.locator('#bot');
-  await form.scrollIntoViewIfNeeded();
   await form.getByPlaceholder('Come ti chiami').fill('Anna');
   await form.getByRole('button', { name: livello, exact: false }).click();
   await form.getByRole('button', { name: modo, exact: false }).click();
@@ -30,8 +29,8 @@ test('Classica: Stockfish risponde con una mossa e poi accetta la rivincita', as
   await expect(page.locator('.move')).toHaveCount(4, { timeout: 30_000 });
 
   const partitaVecchia = page.url();
-  page.on('dialog', (dialog) => void dialog.accept());
-  await page.getByRole('button', { name: 'Abbandona' }).click();
+  await page.getByRole('button', { name: 'Abbandona', exact: true }).click();
+  await page.getByRole('button', { name: 'Conferma abbandono' }).click();
   await expect(page.locator('.card.result')).toBeVisible();
   await page.getByRole('button', { name: 'Rivincita' }).click();
   // il bot accetta e si passa alla nuova partita (colori invertiti)

@@ -330,6 +330,7 @@ export const GamePage = ({ id }: { id: string }) => {
   const [premove, setPremove] = useState<Premove | null>(null);
   const [cancelPremoveToken, setCancelPremoveToken] = useState(0);
   const [botPensa, setBotPensa] = useState(bot.isThinking());
+  const [confermaAbbandono, setConfermaAbbandono] = useState(false);
   const socket = useRef<GameSocket | null>(null);
   const sound = useRef(new SoundPlayer());
   const seenMoves = useRef<number | null>(null);
@@ -339,6 +340,13 @@ export const GamePage = ({ id }: { id: string }) => {
   useEffect(() => {
     emotesMutedRef.current = emotesMuted;
   }, [emotesMuted]);
+
+  // la conferma inline di abbandono si richiude da sola se non la tocchi per qualche secondo
+  useEffect(() => {
+    if (!confermaAbbandono) return;
+    const timer = window.setTimeout(() => setConfermaAbbandono(false), 5_000);
+    return () => window.clearTimeout(timer);
+  }, [confermaAbbandono]);
 
   // Partita contro il bot: il bot è un secondo giocatore gestito nel browser (Web Worker con Stockfish).
   const contro_bot = getBotConfig(id) !== null;
@@ -1187,15 +1195,43 @@ export const GamePage = ({ id }: { id: string }) => {
                       Annulla la mia mossa
                     </button>
                   ) : null}
-                  <button
-                    class="ghost-button is-danger"
-                    type="button"
-                    onClick={() => {
-                      if (window.confirm('Vuoi abbandonare la partita?')) invia({ t: 'resign' });
-                    }}
-                  >
-                    Abbandona
-                  </button>
+                  {confermaAbbandono ? (
+                    <div class="resign-confirm" role="group" aria-label="Conferma abbandono partita">
+                      <span class="resign-confirm-label">Abbandonare la partita?</span>
+                      <button
+                        class="resign-confirm-btn is-yes"
+                        type="button"
+                        onClick={() => {
+                          setConfermaAbbandono(false);
+                          invia({ t: 'resign' });
+                        }}
+                      >
+                        Conferma abbandono
+                      </button>
+                      <button class="resign-confirm-btn is-no" type="button" onClick={() => setConfermaAbbandono(false)}>
+                        Annulla
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      class="ghost-button is-danger resign-button"
+                      type="button"
+                      onClick={() => setConfermaAbbandono(true)}
+                    >
+                      <svg class="flag-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                        <path
+                          d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.6"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                        <line x1="4" y1="22" x2="4" y2="15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                      </svg>
+                      Abbandona
+                    </button>
+                  )}
                 </>
               ) : null}
             </div>
