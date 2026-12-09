@@ -157,6 +157,7 @@ test.describe('Nessun cursore di sistema: scacchiera in partita', () => {
     const link = await creaPartita(anna, 'Anna');
     await entraInPartita(bruno, link, 'Bruno');
     await expect(anna.locator('.turn-line')).toContainText('Tocca a te');
+    await expect(bruno.locator('.turn-line')).toContainText('Tocca a Anna');
 
     await clickSquare(bruno, 'e7', 'black');
     await bruno.waitForTimeout(100);

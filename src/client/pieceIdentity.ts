@@ -53,6 +53,9 @@ const step = (identity: Map<string, Pair>, before: string, after: string): Map<s
   const next = new Map(identity);
   const boardBefore = pieceBoard(before);
   const boardAfter = pieceBoard(after);
+  // Le case sono condivise tra i colori: in una cattura (es. Txh8) il pezzo catturato "lascia" la casa
+  // su cui arriva il catturante, quindi tutte le cancellazioni vanno fatte prima delle assegnazioni.
+  const moved: [string, Pair][] = [];
   for (const color of ['white', 'black'] as const) {
     for (const role of TRACKED_ROLES) {
       const ch = color === 'white' ? ROLE_CHAR[role].toUpperCase() : ROLE_CHAR[role];
@@ -64,10 +67,11 @@ const step = (identity: Map<string, Pair>, before: string, after: string): Map<s
       for (const s of left) next.delete(s);
       if (left.length === 1 && arrived.length === 1) {
         const pair = identity.get(left[0]!);
-        if (pair) next.set(arrived[0]!, pair);
+        if (pair) moved.push([arrived[0]!, pair]);
       }
     }
   }
+  for (const [square, pair] of moved) next.set(square, pair);
   return next;
 };
 
