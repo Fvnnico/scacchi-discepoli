@@ -378,6 +378,7 @@ export const GamePage = ({ id }: { id: string }) => {
   const [reviewIndex, setReviewIndex] = useState<number | null>(null);
   const [premove, setPremove] = useState<Premove | null>(null);
   const [cancelPremoveToken, setCancelPremoveToken] = useState(0);
+  const [resyncToken, setResyncToken] = useState(0);
   const [botPensa, setBotPensa] = useState(bot.isThinking());
   const [confermaAbbandono, setConfermaAbbandono] = useState(false);
   const socket = useRef<GameSocket | null>(null);
@@ -414,6 +415,7 @@ export const GamePage = ({ id }: { id: string }) => {
       onState: (next) => {
         setView(next);
         setReceivedAt(Date.now());
+        setResyncToken((t) => t + 1);
       },
       onJoined: (token) => {
         saveToken(id, token);
@@ -424,7 +426,10 @@ export const GamePage = ({ id }: { id: string }) => {
         if (getBotConfig(id)) bot.handoff(id, nextId);
         navigate(`/partita/${nextId}`);
       },
-      onError: (code) => setError(ERRORI[code] ?? 'Qualcosa non ha funzionato.'),
+      onError: (code) => {
+        setError(ERRORI[code] ?? 'Qualcosa non ha funzionato.');
+        setResyncToken((t) => t + 1);
+      },
       onStatus: setStatus,
       onGone: () => setGone(true),
       onEmote: (from, emoteId) => {
@@ -1027,6 +1032,7 @@ export const GamePage = ({ id }: { id: string }) => {
               onMove={scegli}
               onPremoveChange={setPremove}
               cancelPremoveToken={cancelPremoveToken}
+              resyncToken={resyncToken}
             />
             {premove ? (
               <div class="premove-indicator">
@@ -1052,7 +1058,14 @@ export const GamePage = ({ id }: { id: string }) => {
                     />
                   </button>
                 ))}
-                <button type="button" class="promo-cancel" onClick={() => setPromotion(null)}>
+                <button
+                  type="button"
+                  class="promo-cancel"
+                  onClick={() => {
+                    setPromotion(null);
+                    setResyncToken((t) => t + 1);
+                  }}
+                >
                   Annulla
                 </button>
               </div>

@@ -4,11 +4,12 @@ import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
 import type { Dests, Key } from 'chessground/types';
 import type { JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Color } from '../shared/variant.ts';
 import type { Theme } from '../shared/themes.ts';
 import type { Pair } from './pieceIdentity.ts';
 import { pieceArtUrl, pieceBoard } from './pieceIdentity.ts';
+import { getReducedMotion, REDUCED_MOTION_CHANGE_EVENT } from './storage.ts';
 
 export interface Premove {
   from: string;
@@ -38,6 +39,11 @@ export interface BoardProps {
   onPremoveChange?(premove: Premove | null): void;
   /** Incrementare questo numero richiede l'annullamento del premove in corso (bottone "Annulla"). */
   cancelPremoveToken?: number;
+  /**
+   * Incrementare questo numero riallinea i pezzi a `fen` anche se non è cambiato (es. mossa rifiutata o
+   * stato ricevuto dal server). Senza, la scacchiera tiene la mossa ottimistica finché `fen` non cambia.
+   */
+  resyncToken?: number;
 }
 
 export interface BoardTargeting {
@@ -54,6 +60,16 @@ const RANKS = '12345678';
 type PieceEl = HTMLElement & { cgKey?: string; cgArtPair?: Pair };
 const TRACKED = ['rook', 'bishop', 'knight'] as const;
 const FEN_CHAR: Record<string, string> = { rook: 'r', bishop: 'b', knight: 'n' };
+
+let cachedBoardFen = '';
+let cachedBoardMap = new Map<string, string>();
+const memoPieceBoard = (fen: string): Map<string, string> => {
+  if (fen !== cachedBoardFen) {
+    cachedBoardFen = fen;
+    cachedBoardMap = pieceBoard(fen);
+  }
+  return cachedBoardMap;
+};
 
 const setBg = (el: HTMLElement, value: string) => {
   if (el.style.backgroundImage !== value) el.style.backgroundImage = value;
@@ -77,7 +93,7 @@ export const syncPieceArt = (
     return;
   }
   const identities = state.identities ?? new Map<string, Pair>();
-  const board = pieceBoard(state.fen);
+  const board = memoPieceBoard(state.fen);
   const dragging = host.querySelector<PieceEl>('piece.dragging');
   for (const el of pieces) {
     const role = TRACKED.find((r) => el.classList.contains(r));
@@ -113,6 +129,17 @@ export const Board = (props: BoardProps) => {
   onMove.current = props.onMove;
   const onPremoveChange = useRef(props.onPremoveChange);
   onPremoveChange.current = props.onPremoveChange;
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() => getReducedMotion());
+
+  useEffect(() => {
+    const onMotionChange = (event: Event) => {
+      const detail = (event as CustomEvent<boolean>).detail;
+      setReducedMotion(typeof detail === 'boolean' ? detail : getReducedMotion());
+    };
+    window.addEventListener(REDUCED_MOTION_CHANGE_EVENT, onMotionChange);
+    return () => window.removeEventListener(REDUCED_MOTION_CHANGE_EVENT, onMotionChange);
+  }, []);
+
   // Mentre è attiva la selezione bersagli di un'abilità, niente frecce disegnate né premove:
   // l'overlay .target-layer intercetta già i click, ma disabilitiamo anche la config chessground.
   const targetingActive = !!props.targeting;
@@ -125,7 +152,7 @@ export const Board = (props: BoardProps) => {
       orientation: props.orientation,
       turnColor: props.turn,
       coordinates: true,
-      animation: { enabled: false, duration: 220 },
+      animation: { enabled: !reducedMotion, duration: 180 },
       highlight: { lastMove: true, check: true },
       draggable: { enabled: true, showGhost: true },
       selectable: { enabled: true },
@@ -161,19 +188,30 @@ export const Board = (props: BoardProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // I genitori ricreano dests/lastMove a ogni render (la partita ogni 200 ms per gli orologi): le dipendenze
+  // vanno per valore, perché ogni set() con `fen` riporta i pezzi al FEN e chessground cancella le frecce.
+  const destsKey = JSON.stringify([...props.dests]);
+  const lastMoveKey = props.lastMove?.join('') ?? '';
+  const appliedFen = useRef(props.fen);
   useEffect(() => {
-    api.current?.set({
+    const cg = api.current;
+    if (!cg) return;
+    const samePosition = appliedFen.current === props.fen;
+    appliedFen.current = props.fen;
+    cg.set({
       fen: props.fen,
       orientation: props.orientation,
       turnColor: props.turn,
       check: props.check,
       lastMove: props.lastMove ? (props.lastMove as Key[]) : undefined,
+      animation: { enabled: !reducedMotion, duration: 180 },
       movable: {
         color: props.interactive && props.seat ? props.seat : undefined,
         dests: toChessgroundDests(props.dests),
       },
       drawable: {
         enabled: !targetingActive,
+        ...(samePosition ? { shapes: cg.state.drawable.shapes } : {}),
       },
       premovable: {
         enabled: props.interactive && !!props.seat && !targetingActive,
@@ -184,11 +222,13 @@ export const Board = (props: BoardProps) => {
     props.orientation,
     props.turn,
     props.check,
-    props.lastMove,
+    lastMoveKey,
     props.seat,
     props.interactive,
-    props.dests,
+    destsKey,
     targetingActive,
+    props.resyncToken,
+    reducedMotion,
   ]);
 
   useEffect(() => {
@@ -230,7 +270,8 @@ export const Board = (props: BoardProps) => {
 
   // Applica l'arte dei Discepoli ai <piece>. Chessground ricicla/sposta i nodi in un suo
   // requestAnimationFrame (e durante drag/click ottimistici), quindi un solo passaggio sincrono
-  // dopo set() vedrebbe nodi ancora sulla casa vecchia: osserviamo il DOM e riapplichiamo.
+  // dopo set() vedrebbe nodi ancora sulla casa vecchia: osserviamo il DOM e riapplichiamo subito
+  // (non in un rAF successivo, che mostrerebbe per un frame il personaggio sbagliato).
   const artState = useRef({ fen: props.fen, identities: props.pieceIdentities, discepoli: props.theme.pieceSet === 'discepoli' });
   artState.current = { fen: props.fen, identities: props.pieceIdentities, discepoli: props.theme.pieceSet === 'discepoli' };
 
@@ -239,7 +280,17 @@ export const Board = (props: BoardProps) => {
     if (!el) return;
     const apply = () => syncPieceArt(el, artState.current);
     apply();
-    const observer = new MutationObserver(apply);
+    const observer = new MutationObserver((records) => {
+      // Il trascinamento sposta piece.dragging a 60fps cambiando solo lo style: niente da riapplicare.
+      const onlyDraggingStyle = records.every(
+        (r) =>
+          r.type === 'attributes' &&
+          r.attributeName === 'style' &&
+          r.target instanceof HTMLElement &&
+          r.target.classList.contains('dragging'),
+      );
+      if (!onlyDraggingStyle) apply();
+    });
     observer.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
     return () => observer.disconnect();
   }, []);

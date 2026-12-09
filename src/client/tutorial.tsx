@@ -125,6 +125,7 @@ const Practice = ({ lesson, setup, onSolved }: PracticeProps) => {
   const [active, setActive] = useState<string | null>(null);
   const [banOrigin, setBanOrigin] = useState<string | null>(null);
   const [banMid, setBanMid] = useState<string | null>(null);
+  const [resyncToken, setResyncToken] = useState(0);
 
   const resetTargeting = () => {
     setActive(null);
@@ -149,6 +150,7 @@ const Practice = ({ lesson, setup, onSolved }: PracticeProps) => {
       onSolved();
     } else {
       setStatus('wrong');
+      setResyncToken((t) => t + 1);
       setMessage(
         verdict.kind === 'illegal' && setup.goal === 'action'
           ? `Il motore non permette questa azione. ${setup.hint}`
@@ -239,6 +241,7 @@ const Practice = ({ lesson, setup, onSolved }: PracticeProps) => {
             theme={theme}
             pieceIdentities={identities}
             targeting={targeting}
+            resyncToken={resyncToken}
             onMove={onBoardMove}
           />
         </div>

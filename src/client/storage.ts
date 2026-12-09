@@ -50,9 +50,14 @@ export const getReducedMotion = (): boolean => {
     : false;
 };
 
+export const REDUCED_MOTION_CHANGE_EVENT = 'sdd-reduced-motion-change';
+
 export const applyReducedMotion = (enabled: boolean): void => {
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.reducedMotion = enabled ? 'true' : 'false';
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(REDUCED_MOTION_CHANGE_EVENT, { detail: enabled }));
   }
 };
 
