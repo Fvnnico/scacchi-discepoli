@@ -42,9 +42,12 @@ test('tutorial: completa lezioni interattive e salva il progresso', async ({ pag
   await expect(page.getByTestId('tutorial-ok')).toBeVisible();
 
   await expect(page.getByTestId('tutorial-progress-text')).toContainText('4');
-  const salvato = await page.evaluate(() => JSON.parse(localStorage.getItem('sdd.tutorial') ?? 'null'));
-  expect(salvato.done).toEqual(expect.arrayContaining(['fazioni', 'personaggi', 'carte-immediate', 'un-bersaglio']));
-  expect(salvato.current).toBe(3);
+  // il salvataggio avviene in un useEffect, dopo il paint del contatore
+  const salvato = () => page.evaluate(() => JSON.parse(localStorage.getItem('sdd.tutorial') ?? 'null'));
+  await expect
+    .poll(async () => (await salvato()).done)
+    .toEqual(expect.arrayContaining(['fazioni', 'personaggi', 'carte-immediate', 'un-bersaglio']));
+  expect((await salvato()).current).toBe(3);
 
   await page.reload();
   await expect(page.getByTestId('tutorial-title')).toHaveText('Abilità a 1 bersaglio');
