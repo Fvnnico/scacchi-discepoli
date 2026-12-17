@@ -20,7 +20,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "bilanciamento": "node tools/bilanciamento.ts"
   },
   "dependencies": {
     "chessground": "9.2.1",
