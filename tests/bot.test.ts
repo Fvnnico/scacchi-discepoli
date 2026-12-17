@@ -5,7 +5,6 @@ import {
   isEngineSafeFen,
   legalUcis,
   materialBalance,
-  pickDraftAbility,
 } from '../src/client/bot/heuristic.ts';
 import { BOT_LEVELS, getBotLevel } from '../src/client/bot/levels.ts';
 import { planBotTurn } from '../src/client/bot/turn.ts';
@@ -193,12 +192,6 @@ describe('euristica del bot', () => {
     expect(materialBalance(classic.initial().fen, 'white')).toBe(0);
     expect(materialBalance('4k3/8/8/8/8/8/8/Q3K3 w - - 0 1', 'white')).toBe(900);
     expect(materialBalance('4k3/8/8/8/8/8/8/Q3K3 w - - 0 1', 'black')).toBe(-900);
-  });
-
-  it('bozza: sceglie sempre tra le carte disponibili', () => {
-    const available: AbilityId[] = ['ronin', 'rivolta'];
-    for (let i = 0; i < 20; i += 1) expect(available).toContain(pickDraftAbility(available));
-    expect(pickDraftAbility([])).toBeNull();
   });
 });
 

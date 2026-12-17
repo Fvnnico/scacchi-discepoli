@@ -1,12 +1,19 @@
+import { attacks } from 'chessops/attacks';
+import type { Board } from 'chessops/board';
 import { makeSquare, parseSquare, squareFile, squareRank } from 'chessops/util';
 import { isZenCorner } from '../geometry.ts';
 import { opposite } from '../variant.ts';
+import type { Color } from '../variant.ts';
 import type { AbilityApplyContext, AbilityModule, AbilityQueryContext } from '../ability.ts';
 import type { AbilityPayload } from '../discepoli-types.ts';
 
-/** Per ogni tuo pedone: i pezzi avversari (non re, non ZEN) sulla stessa traversa nelle colonne accanto. */
+const isDefended = (board: Board, square: number, by: Color): boolean =>
+  [...board[by]].some((from) => from !== square && attacks(board.get(from)!, from, board.occupied).has(square));
+
+/** Per ogni tuo pedone: i pezzi avversari non difesi (non re, non ZEN) sulla stessa traversa nelle colonne accanto. */
 const pairs = (ctx: AbilityQueryContext): Array<[string, string]> => {
   const out: Array<[string, string]> = [];
+  const enemy = opposite(ctx.color);
   for (const pawn of ctx.board.pawn.intersect(ctx.board[ctx.color])) {
     for (const df of [-1, 1]) {
       const file = squareFile(pawn) + df;
@@ -14,7 +21,9 @@ const pairs = (ctx: AbilityQueryContext): Array<[string, string]> => {
       const sq = file + 8 * squareRank(pawn);
       const piece = ctx.board.get(sq);
       const name = makeSquare(sq);
-      if (piece && piece.color === opposite(ctx.color) && piece.role !== 'king' && !isZenCorner(name)) out.push([makeSquare(pawn), name]);
+      if (piece && piece.color === enemy && piece.role !== 'king' && !isZenCorner(name) && !isDefended(ctx.board, sq, enemy)) {
+        out.push([makeSquare(pawn), name]);
+      }
     }
   }
   return out;
@@ -28,11 +37,11 @@ const orient = (ctx: AbilityQueryContext, payload: AbilityPayload): [string, str
   return null;
 };
 
-/** Discepolo/Inserviente (Pedone) — 2ª abilità. Linciaggio: un tuo pedone cattura di lato un pezzo avversario sulla stessa traversa. */
+/** Discepolo/Inserviente (Pedone) — 2ª abilità. Linciaggio: un tuo pedone cattura di lato un pezzo avversario non difeso sulla stessa traversa. */
 export const linciaggio: AbilityModule = {
   id: 'linciaggio',
   characterId: 'discepolo',
-  text: 'Un tuo pedone cattura di lato un pezzo avversario (non il re) accanto a lui sulla stessa traversa, e ne prende il posto.',
+  text: 'Un tuo pedone cattura di lato un pezzo avversario non difeso (non il re) accanto a lui sulla stessa traversa, e ne prende il posto.',
 
   /** I pedoni con una vittima laterale e le vittime stesse (si sceglie pedone e vittima). */
   targets(ctx: AbilityQueryContext): string[] {

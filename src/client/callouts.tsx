@@ -22,7 +22,7 @@ export const ABILITY_CALLOUTS: Record<BaseAbilityId, string> = {
   'ban-evasion': 'BAN EVASION! Doppio salto, ma niente scacco… per ora!',
   'alt-account': 'ALT ACCOUNT! Cambio d’identità!',
   ronin: 'TORNO DA RONIN! La vendetta non dorme!',
-  'ricomincia-da-capo': 'RICOMINCIA DA CAPO! Tutti alla base!',
+  'ricomincia-da-capo': 'RICOMINCIA DA CAPO! Rispedito alla base!',
   rivolta: 'È ORA DELLA RIVOLTA! Avanti insieme!',
   linciaggio: 'LINCIAGGIO! Preso di fianco!',
 };

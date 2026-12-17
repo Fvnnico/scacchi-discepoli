@@ -186,26 +186,30 @@ export const bestCardOption = (pos: Position, minPriority = 55): CardOption | nu
   return top && top.priority >= minPriority ? top : null;
 };
 
-/** Valore di base (0..10) di ogni abilità per la bozza. */
+/**
+ * Valore di base (0..10) di ogni abilità per la bozza, misurato con tools/bilanciamento.ts:
+ * (0,7 × % partite in cui la carta vale ≥ 2 pedoni + 0,3 × % partite in cui vale ≥ 0,5) / 5.
+ * Da rimisurare quando cambia una regola.
+ */
 export const DRAFT_VALUE: Record<AbilityId, number> = {
+  'purga-purga': 10,
   'ban-evasion': 8,
-  cannonata: 8,
-  'al-patibolo': 7,
-  'manda-la-mappa': 7,
-  'purga-purga': 7,
-  degradazione: 7,
-  linciaggio: 7,
-  'raggio-di-pippo': 7,
-  'fuori-dai-piedi': 6,
-  rivolta: 6,
-  'elezioni-anticipate': 6,
-  'colpo-di-stato': 6,
-  'comunicato-in-maiuscolo': 5,
-  'alt-account': 5,
-  'cambio-di-colore': 5,
-  ronin: 4,
-  'governo-fantoccio': 4,
-  'ricomincia-da-capo': 4,
+  'manda-la-mappa': 8,
+  'elezioni-anticipate': 8,
+  'governo-fantoccio': 8,
+  ronin: 8,
+  'ricomincia-da-capo': 7,
+  'cambio-di-colore': 6,
+  cannonata: 5,
+  rivolta: 5,
+  'fuori-dai-piedi': 5,
+  linciaggio: 4,
+  'alt-account': 4,
+  'colpo-di-stato': 4,
+  'al-patibolo': 4,
+  'raggio-di-pippo': 4,
+  degradazione: 3,
+  'comunicato-in-maiuscolo': 2,
   'fuori-dai-piedi-eco': 3,
   'manda-la-mappa-eco': 4,
   'al-patibolo-eco': 5,
@@ -230,7 +234,7 @@ export const chooseDraftPick = (
 ): AbilityId => {
   if (available.length === 0) throw new Error('chooseDraftPick: nessuna abilità disponibile');
   const pawnPlay: AbilityId[] = ['rivolta', 'comunicato-in-maiuscolo'];
-  const pawnHunt: AbilityId[] = ['al-patibolo', 'purga-purga'];
+  const pawnHunt: AbilityId[] = ['cannonata', 'purga-purga'];
   const score = (id: AbilityId): number => {
     let value = DRAFT_VALUE[id] ?? 0;
     if (id === 'ronin' && mine.length === 0) value -= 1; // inutile finché non perdi pezzi
