@@ -74,6 +74,9 @@ export const legalUcis = (position: Position): string[] => {
 export const isEngineSafeFen = (fen: string): boolean => {
   const setup = parseFen(fen);
   if (setup.isErr) return false;
+  // Stockfish va in crash con più di 8 pedoni per colore (possibili con Ronin o Degradazione).
+  const { board } = setup.value;
+  if (board.pawn.intersect(board.white).size() > 8 || board.pawn.intersect(board.black).size() > 8) return false;
   return Chess.fromSetup(setup.value).isOk;
 };
 

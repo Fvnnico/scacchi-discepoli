@@ -93,6 +93,16 @@ describe('adattatore UCI', () => {
     engine.dispose();
     await expect(engine.search({ fen: 'x', depth: 1 })).resolves.toEqual({ move: null, scoreCp: null });
   });
+
+  it('se il motore va in crash la ricerca fallisce invece di restare appesa', async () => {
+    const { transport } = fakeTransport((command, reply) => {
+      if (command.startsWith('go')) transport.onerror?.();
+      else standardReplies('a2a3')(command, reply);
+    });
+    const engine = new UciEngine(transport);
+    await expect(engine.search({ fen: 'x', depth: 1 })).rejects.toThrow('crash');
+    await expect(engine.search({ fen: 'y', depth: 1 })).rejects.toThrow('crash');
+  });
 });
 
 describe('livelli del bot', () => {
@@ -189,6 +199,7 @@ describe('euristica del bot', () => {
     expect(isEngineSafeFen(classic.initial().fen)).toBe(true);
     expect(isEngineSafeFen('4k3/8/8/8/8/8/8/4Q2K w - - 0 1')).toBe(false); // nero in scacco con il bianco al tratto
     expect(isEngineSafeFen('spazzatura')).toBe(false);
+    expect(isEngineSafeFen('rnbqkbnr/pppppppp/8/8/8/P7/PPPPPPPP/R1BQKBNR w KQkq - 0 1')).toBe(false); // 9 pedoni bianchi
     expect(materialBalance(classic.initial().fen, 'white')).toBe(0);
     expect(materialBalance('4k3/8/8/8/8/8/8/Q3K3 w - - 0 1', 'white')).toBe(900);
     expect(materialBalance('4k3/8/8/8/8/8/8/Q3K3 w - - 0 1', 'black')).toBe(-900);

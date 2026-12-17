@@ -2,6 +2,8 @@
 export interface EngineTransport {
   postMessage(command: string): void;
   onmessage: ((line: string) => void) | null;
+  /** Il motore è andato in crash: le attese in corso vanno interrotte. */
+  onerror?: (() => void) | null;
   terminate(): void;
 }
 
@@ -43,7 +45,10 @@ export const parseBestMove = (line: string): string | null | undefined => {
   return move === '(none)' || move === '0000' ? null : move;
 };
 
-type Waiter = (line: string) => boolean;
+interface Waiter {
+  onLine: (line: string) => boolean;
+  fail: (error: Error) => void;
+}
 
 /** Adattatore UCI: coda sequenziale di ricerche su un singolo motore. */
 export class UciEngine implements SearchEngine {
@@ -51,6 +56,7 @@ export class UciEngine implements SearchEngine {
   private queue: Promise<unknown> = Promise.resolve();
   private readyPromise: Promise<void> | null = null;
   private disposed = false;
+  private crashed = false;
 
   private readonly transport: EngineTransport;
   private readonly options: Record<string, string | number | boolean>;
@@ -59,16 +65,25 @@ export class UciEngine implements SearchEngine {
     this.transport = transport;
     this.options = options;
     transport.onmessage = (line) => {
-      for (const waiter of [...this.waiters]) if (waiter(line)) this.waiters.delete(waiter);
+      for (const waiter of [...this.waiters]) if (waiter.onLine(line)) this.waiters.delete(waiter);
+    };
+    transport.onerror = () => {
+      this.crashed = true;
+      for (const waiter of this.waiters) waiter.fail(new Error('motore in crash'));
+      this.waiters.clear();
     };
   }
 
   private wait(predicate: (line: string) => boolean): Promise<void> {
-    return new Promise((resolve) => {
-      this.waiters.add((line) => {
-        if (!predicate(line)) return false;
-        resolve();
-        return true;
+    if (this.crashed) return Promise.reject(new Error('motore in crash'));
+    return new Promise((resolve, reject) => {
+      this.waiters.add({
+        onLine: (line) => {
+          if (!predicate(line)) return false;
+          resolve();
+          return true;
+        },
+        fail: reject,
       });
     });
   }
@@ -98,15 +113,12 @@ export class UciEngine implements SearchEngine {
       if (this.disposed) return { move: null, scoreCp: null };
       await this.ready();
       let score: number | null = null;
-      const done = new Promise<string | null>((resolve) => {
-        this.waiters.add((line) => {
-          const parsed = parseScore(line);
-          if (parsed !== null && !/\b(lowerbound|upperbound)\b/.test(line)) score = parsed;
-          const move = parseBestMove(line);
-          if (move === undefined) return false;
-          resolve(move);
-          return true;
-        });
+      let move: string | null | undefined;
+      const done = this.wait((line) => {
+        const parsed = parseScore(line);
+        if (parsed !== null && !/\b(lowerbound|upperbound)\b/.test(line)) score = parsed;
+        move = parseBestMove(line);
+        return move !== undefined;
       });
       this.transport.postMessage(`position fen ${options.fen}`);
       const limits: string[] = [];
@@ -115,8 +127,8 @@ export class UciEngine implements SearchEngine {
       if (limits.length === 0) limits.push('depth 8');
       const moves = options.searchMoves?.length ? ` searchmoves ${options.searchMoves.join(' ')}` : '';
       this.transport.postMessage(`go ${limits.join(' ')}${moves}`);
-      const move = await done;
-      return { move, scoreCp: score };
+      await done;
+      return { move: move ?? null, scoreCp: score };
     };
     const result = this.queue.then(run, run);
     this.queue = result.catch(() => undefined);
@@ -148,5 +160,6 @@ export const createWorkerTransport = (url: string): EngineTransport => {
     const data: unknown = event.data;
     if (typeof data === 'string') transport.onmessage?.(data);
   };
+  worker.onerror = () => transport.onerror?.();
   return transport;
 };
