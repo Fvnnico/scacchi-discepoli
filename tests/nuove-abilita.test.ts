@@ -3,7 +3,7 @@ import { ABILITIES } from '../src/shared/abilities/index.ts';
 import { CHARACTERS } from '../src/shared/characters/index.ts';
 import { CHAOS_IDS } from '../src/shared/caos.ts';
 import { initialExtraState, type AbilityId } from '../src/shared/discepoli-types.ts';
-import { discepoliFromFen } from '../src/shared/discepoli.ts';
+import { discepoliFromFen, pairChoices } from '../src/shared/discepoli.ts';
 import { Game } from '../src/server/game.ts';
 
 const withHand = (fen: string, hand: AbilityId[]) => {
@@ -110,6 +110,16 @@ describe('9 nuove seconde abilità (18 totali)', () => {
     const defended = withHand('4k3/8/5p2/3Pn3/8/8/8/4K3 w - - 0 1', ['linciaggio']);
     expect(defended.abilityTargets!('linciaggio')).toEqual([]);
     expect(defended.playAction!({ kind: 'ability', id: 'linciaggio', payload: { type: 'squarePair', a: 'd5', b: 'e5' } })).toBeNull();
+  });
+
+  it('pairChoices propone solo seconde case valide, in qualsiasi ordine di clic', () => {
+    const governo = withHand('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1', ['governo-fantoccio']);
+    const fromB1 = pairChoices(governo, 'governo-fantoccio', 'b1');
+    expect(fromB1.has('d1')).toBe(true);
+    expect(fromB1.has('f1')).toBe(false);
+    expect(fromB1.has('d2')).toBe(false); // il pedone finirebbe in 1ª traversa
+    const cambio = withHand('4k3/8/8/8/3B4/8/8/4K3 w - - 0 1', ['cambio-di-colore']);
+    expect(pairChoices(cambio, 'cambio-di-colore', 'd5').get('d4')).toEqual({ type: 'squarePair', a: 'd4', b: 'd5' });
   });
 
   it('vietato stallo collaterale anche con le nuove abilità (Cannonata)', () => {
