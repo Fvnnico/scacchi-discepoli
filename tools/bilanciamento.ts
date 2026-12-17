@@ -9,7 +9,7 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 import { Chess } from 'chessops/chess';
-import { makeFen } from 'chessops/fen';
+import { makeFen, parseFen } from 'chessops/fen';
 import type { Role } from 'chessops/types';
 import { UciEngine, MATE_SCORE } from '../src/client/bot/uci.ts';
 import type { EngineTransport } from '../src/client/bot/uci.ts';
@@ -47,7 +47,9 @@ const nodeTransport = (): EngineTransport => {
     terminate: () => child.kill(),
   };
   child.on('exit', (code) => {
-    if (code) console.error('stockfish uscito', code, last);
+    if (!code) return;
+    console.error('stockfish uscito', code, last);
+    t.onerror?.();
   });
   let last = '';
   const post = t.postMessage;
@@ -71,18 +73,27 @@ const searchSafe = async (engine: UciEngine, fen: string, depth: number) => {
     clearTimeout(timer);
   }
 };
-// Stockfish WASM va in crash con più di 8 pedoni per colore (Ronin può crearne un nono):
-// si tolgono i pedoni in eccesso e se ne somma il valore a mano.
+// Stockfish WASM va in crash con più di 8 pedoni per colore (Ronin può crearne un nono) e con posizioni
+// illegali: si tolgono i pedoni in eccesso senza scoprire scacchi e se ne somma il valore a mano.
 const engineFen = (fen: string): { fen: string; bonus: number } => {
-  const [board, turn, ...rest] = fen.split(' ');
-  let rows = board!.split('/').map((r) => r.replace(/\d/g, (d) => '.'.repeat(Number(d))).split(''));
+  const setup = parseFen(fen).unwrap();
+  const legal = () => Chess.fromSetup(setup).isOk;
+  const wasLegal = legal();
   let bonus = 0;
-  for (const [ch, sign, order] of [['P', turn === 'w' ? 1 : -1, [6, 5, 4, 3, 2, 1]], ['p', turn === 'b' ? 1 : -1, [1, 2, 3, 4, 5, 6]]] as const) {
-    let extra = rows.flat().filter((c) => c === ch).length - 8;
-    for (const r of order) for (let f = 0; f < 8 && extra > 0; f++) if (rows[r]![f] === ch) { rows[r]![f] = '.'; extra--; bonus += sign * 90; }
+  for (const color of ['white', 'black'] as const) {
+    let extra = setup.board.pieces(color, 'pawn').size() - 8;
+    for (const square of setup.board.pieces(color, 'pawn')) {
+      if (extra <= 0) break;
+      setup.board.take(square);
+      if (wasLegal && !legal()) {
+        setup.board.set(square, { role: 'pawn', color });
+        continue;
+      }
+      extra--;
+      bonus += (setup.turn === color ? 1 : -1) * 90;
+    }
   }
-  const packed = rows.map((r) => r.join('').replace(/\.+/g, (m) => String(m.length))).join('/');
-  return { fen: [packed, turn, ...rest].join(' '), bonus };
+  return { fen: makeFen(setup), bonus };
 };
 const evalFen = async (engine: UciEngine, fen: string, depth: number): Promise<number> => {
   const safe = engineFen(fen);
