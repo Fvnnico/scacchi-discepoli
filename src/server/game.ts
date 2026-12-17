@@ -62,6 +62,7 @@ export interface GameSnapshot {
   rematchOfferedBy: Color | null;
   rematchId: string | null;
   rematchToken?: string | null;
+  reserved?: boolean;
   draftChosen: Record<Color, AbilityId[]>;
   draftIndex: number;
   draftDeadline: number | null;
@@ -181,6 +182,8 @@ export class Game {
   rematchOfferedBy: Color | null = null;
   rematchId: string | null = null;
   rematchToken: string | null = null;
+  /** Rivincita non ancora accettata: il posto libero spetta solo all'avversario della partita precedente. */
+  reserved = false;
   /** Punteggio di serie riportato dalla partita precedente della catena di rivincite; null prima della prima rivincita. */
   seriesOrder: [string, string] | null = null;
   seriesWins: Record<string, number> = {};
@@ -291,6 +294,7 @@ export class Game {
     game.rematchOfferedBy = snapshot.rematchOfferedBy;
     game.rematchId = snapshot.rematchId;
     game.rematchToken = snapshot.rematchToken ?? null;
+    game.reserved = snapshot.reserved ?? false;
     game.seriesOrder = snapshot.seriesOrder ?? null;
     game.seriesWins = { ...(snapshot.seriesWins ?? {}) };
     game.seriesDraws = snapshot.seriesDraws ?? 0;
@@ -319,6 +323,7 @@ export class Game {
       rematchOfferedBy: this.rematchOfferedBy,
       rematchId: this.rematchId,
       rematchToken: this.rematchToken,
+      reserved: this.reserved,
       draftChosen: { white: [...this.draftChosen.white], black: [...this.draftChosen.black] },
       draftIndex: this.draftIndex,
       draftDeadline: this.draftDeadline,
@@ -356,7 +361,7 @@ export class Game {
   }
 
   openSeat(): Color | null {
-    if (this.status() !== 'waiting') return null;
+    if (this.status() !== 'waiting' || this.reserved) return null;
     if (!this.seats.white) return 'white';
     if (!this.seats.black) return 'black';
     return null;

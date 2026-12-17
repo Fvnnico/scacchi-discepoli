@@ -21,7 +21,6 @@ import type { Store } from './store.ts';
 /** Estensioni testuali che vale la pena comprimere (i pezzi SVG HD pesano ~150 KB l'uno, ~50 KB compressi). */
 const COMPRESSIBLE = new Set(['.svg', '.js', '.css', '.html', '.json', '.txt', '.wasm']);
 
-export const MAX_GAMES = 5_000;
 const MAX_BODY = 4_096;
 const MAX_LOBBY_ROOMS = 50;
 
@@ -172,7 +171,7 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
         json(res, 429, { error: 'troppe_partite' });
         return;
       }
-      if (store.size >= MAX_GAMES) {
+      if (store.full) {
         json(res, 503, { error: 'troppe_partite' });
         return;
       }
