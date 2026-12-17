@@ -9,7 +9,7 @@ import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
 import type { Color } from '../shared/variant.ts';
 import { opposite } from '../shared/variant.ts';
 import { pickChaosModifier } from '../shared/caos.ts';
-import { applyResultToSeries, type Game } from './game.ts';
+import type { Game } from './game.ts';
 import { newToken } from './ids.ts';
 import { RateLimiter } from './limits.ts';
 import type { Store } from './store.ts';
@@ -341,16 +341,7 @@ export class Hub {
         chaos: game.chaos ? pickChaosModifier() : null,
         draftMode: game.draftMode,
       });
-      const series = applyResultToSeries(
-        {
-          seriesOrder: game.seriesOrder,
-          seriesWins: game.seriesWins,
-          seriesDraws: game.seriesDraws,
-          ...(game.seriesFirstColor ? { seriesFirstColor: game.seriesFirstColor } : {}),
-        },
-        game.seats,
-        game.result!,
-      );
+      const series = game.seriesWithResult();
       next.seriesOrder = series.seriesOrder;
       next.seriesWins = series.seriesWins;
       next.seriesDraws = series.seriesDraws;

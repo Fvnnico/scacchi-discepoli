@@ -72,6 +72,15 @@ describe('punteggio di serie nelle rivincite', () => {
     );
     expect(next).toEqual({ seriesOrder: ['Anna', 'Bruno'], seriesWins: { Bruno: 1 }, seriesDraws: 0 });
   });
+
+  it('a fine partita il punteggio mostrato conta già il risultato appena arrivato', () => {
+    const clock = fakeClock();
+    const game = newGame('10+0', clock);
+    game.seriesOrder = ['Anna', 'Bruno'];
+    game.seriesWins = { Anna: 1 };
+    play(game, ['f2f3', 'e7e5', 'g2g4', 'd8h4'], clock);
+    expect(game.seriesView()).toEqual({ names: ['Anna', 'Bruno'], wins: [1, 1], draws: 0 });
+  });
 });
 
 describe('restituisce lo stato di serie nello snapshot', () => {

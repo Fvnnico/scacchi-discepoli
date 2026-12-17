@@ -820,11 +820,23 @@ export class Game {
     return { abilities: { white: build('white'), black: build('black') }, capturedOwn: extra.capturedOwn };
   }
 
+  /** Serie comprensiva del risultato di questa partita, se è finita. */
+  seriesWithResult(): SeriesState {
+    const current: SeriesState = {
+      seriesOrder: this.seriesOrder,
+      seriesWins: this.seriesWins,
+      seriesDraws: this.seriesDraws,
+      ...(this.seriesFirstColor ? { seriesFirstColor: this.seriesFirstColor } : {}),
+    };
+    return this.result ? applyResultToSeries(current, this.seats, this.result) : current;
+  }
+
   /** Presente solo a partire dalla seconda partita di una serie di rivincite. */
   seriesView(): SeriesScoreView | undefined {
     if (!this.seriesOrder) return undefined;
-    const [a, b] = this.seriesOrder;
-    return { names: [displaySeriesName(a), displaySeriesName(b)], wins: [this.seriesWins[a] ?? 0, this.seriesWins[b] ?? 0], draws: this.seriesDraws };
+    const series = this.seriesWithResult();
+    const [a, b] = series.seriesOrder!;
+    return { names: [displaySeriesName(a), displaySeriesName(b)], wins: [series.seriesWins[a] ?? 0, series.seriesWins[b] ?? 0], draws: series.seriesDraws };
   }
 
   viewFor(color: Color | null, now: number): GameView {
