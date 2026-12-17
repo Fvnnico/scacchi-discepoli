@@ -15,7 +15,7 @@ export const ABILITY_CALLOUTS: Record<BaseAbilityId, string> = {
   cannonata: 'FUOCO ALLE POLVERI! Cannonata in arrivo!',
   'al-patibolo': 'AL PATIBOLO! Sentenza eseguita!',
   degradazione: 'DEGRADATO! Torni subito tra i pedoni!',
-  'comunicato-in-maiuscolo': 'COMUNICATO IN MAIUSCOLO! TUTTI INDIETRO!',
+  'comunicato-in-maiuscolo': 'COMUNICATO IN MAIUSCOLO! PEDONI LICENZIATI!',
   'cambio-di-colore': 'CAMBIO DI COLORE! Nuova diagonale!',
   'governo-fantoccio': 'GOVERNO FANTOCCIO! Rimpasto istantaneo!',
   'elezioni-anticipate': 'ELEZIONI ANTICIPATE! Promozione lampo!',

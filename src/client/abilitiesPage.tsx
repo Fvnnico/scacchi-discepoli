@@ -70,7 +70,7 @@ export const ABILITY_GUIDES: readonly AbilityGuide[] = [
     id: 'comunicato-in-maiuscolo',
     difficulty: 'facile',
     activation: 'Immediata',
-    tip: 'Frena subito l’avanzata nemica o rovina una catena di pedoni ben piazzata.',
+    tip: 'Apri le diagonali dei tuoi Alfieri: ogni pedone avversario che vedono sparisce, anche due o tre con la coppia degli Alfieri.',
   },
   {
     id: 'cambio-di-colore',

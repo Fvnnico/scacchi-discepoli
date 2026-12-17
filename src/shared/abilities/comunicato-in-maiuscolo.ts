@@ -1,52 +1,49 @@
 import { squareFile, squareRank } from 'chessops/util';
 import type { Board } from 'chessops/board';
-import { opposite } from '../variant.ts';
 import type { Color } from '../variant.ts';
 import type { AbilityApplyContext, AbilityModule, AbilityQueryContext } from '../ability.ts';
+import type { AbilityPayload } from '../discepoli-types.ts';
 
-/** Retrocede di una casa i pedoni avversari sulla board data (mutandola); ritorna quanti si sono spostati. */
-const retreatEnemyPawns = (board: Board, color: Color): number => {
-  const enemy = opposite(color);
-  const dir = enemy === 'white' ? 1 : -1;
-  const enemyPawns = board.pawn.intersect(board[enemy]);
-  let moved = 0;
-  for (const square of enemyPawns) {
-    const file = squareFile(square);
-    const rank = squareRank(square);
-    const destRank = rank - dir;
-    // Un pedone non può stare sulla 1ª/8ª traversa: lo salto invece di far fallire l'abilità.
-    if (destRank <= 0 || destRank >= 7) continue;
-    const dest = file + 8 * destRank;
-    if (board.occupied.has(dest)) continue;
-    const piece = board.take(square);
-    if (piece) {
-      board.set(dest, piece);
-      moved += 1;
+const DIAGONALS = [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
+
+/** Il primo pezzo incontrato da ogni tuo alfiere in ogni diagonale, se è un pedone avversario. */
+const victims = (board: Board, color: Color): number[] => {
+  const out = new Set<number>();
+  for (const bishop of board.bishop.intersect(board[color])) {
+    for (const [df, dr] of DIAGONALS) {
+      for (let f = squareFile(bishop) + df, r = squareRank(bishop) + dr; f >= 0 && f <= 7 && r >= 0 && r <= 7; f += df, r += dr) {
+        const square = f + 8 * r;
+        const piece = board.get(square);
+        if (!piece) continue;
+        if (piece.color !== color && piece.role === 'pawn') out.add(square);
+        break;
+      }
     }
   }
-  return moved;
+  return [...out];
 };
 
-/** #10 Comunicato in maiuscolo (Crista, alfiere): tutti i pedoni avversari retrocedono di una casa. */
+/** #10 Comunicato in maiuscolo (Crista, alfiere): ogni tuo alfiere elimina il primo pedone avversario sulle sue diagonali. */
 export const comunicatoInMaiuscolo: AbilityModule = {
   id: 'comunicato-in-maiuscolo',
   characterId: 'crista',
-  text: 'Tutti i pedoni avversari retrocedono di una casa, quando possibile.',
+  text: 'Ogni tuo alfiere elimina il primo pedone avversario che incontra sulle sue diagonali.',
 
   targets(): string[] {
     return [];
   },
 
-  validate(): boolean {
-    return true;
+  validate(ctx: AbilityQueryContext, payload: AbilityPayload): boolean {
+    return payload.type === 'none' && victims(ctx.board, ctx.color).length > 0;
   },
 
   apply(ctx: AbilityApplyContext): string {
-    const moved = retreatEnemyPawns(ctx.board, ctx.color);
-    return `Comunicato in maiuscolo — ${moved} pedoni avversari retrocessi`;
+    const removed = victims(ctx.board, ctx.color);
+    for (const square of removed) ctx.board.take(square);
+    return `Comunicato in maiuscolo — ${removed.length} pedon${removed.length === 1 ? 'e eliminato' : 'i eliminati'}`;
   },
 
   previewCount(ctx: AbilityQueryContext): number {
-    return retreatEnemyPawns(ctx.board.clone(), ctx.color);
+    return victims(ctx.board, ctx.color).length;
   },
 };

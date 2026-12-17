@@ -85,15 +85,15 @@ describe('motore Discepoli', () => {
     expect(played.position.fen.startsWith('rnbqkbnr/pppppppp/8/8/8/PPP5/3PPPPP/RNBQKBNR')).toBe(true);
   });
 
-  it('Comunicato in maiuscolo retrocede i pedoni avversari e mostra l\'anteprima', () => {
+  it('Comunicato in maiuscolo: l\'alfiere elimina il primo pedone avversario sulla diagonale e mostra l\'anteprima', () => {
     const extra = initialExtraState();
     extra.abilities.white.chosen = ['comunicato-in-maiuscolo'];
     extra.abilities.white.hand = [...extra.abilities.white.chosen];
-    const position = discepoliFromFen('4k3/8/8/4p3/8/8/8/4K3 w - - 0 1', extra)!;
+    const position = discepoliFromFen('4k3/8/1p6/4p3/8/2B5/8/4K3 w - - 0 1', extra)!;
     expect(position.abilityPreview!()).toEqual({ 'comunicato-in-maiuscolo': 1 });
     const played = position.playAction!({ kind: 'ability', id: 'comunicato-in-maiuscolo', payload: { type: 'none' } })!;
-    expect(played.label).toBe('Comunicato in maiuscolo — 1 pedoni avversari retrocessi');
-    expect(played.position.fen.startsWith('4k3/8/4p3/8/8/8/8/4K3')).toBe(true);
+    expect(played.label).toBe('Comunicato in maiuscolo — 1 pedone eliminato');
+    expect(played.position.fen.startsWith('4k3/8/1p6/8/8/2B5/8/4K3')).toBe(true);
   });
 
   it('Al patibolo esegue un pezzo avversario adiacente a una torre (non re né donna), mai sugli angoli ZEN', () => {

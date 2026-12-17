@@ -37,13 +37,19 @@ test('due amici giocano a Discepoli e usano due abilità diverse', async ({ brow
   await expect(paginaBruno.locator('.move-san').last()).toContainText('Rivolta');
   await expect(paginaBruno.locator('.turn-line')).toContainText('Tocca a te');
 
-  // Bruno (nero) usa Comunicato in maiuscolo: i pedoni bianchi retrocedono di una casa, nessun bersaglio da scegliere.
+  // Bruno (nero) apre la diagonale f8-a3 e usa Comunicato in maiuscolo: l'alfiere elimina il pedone in a3, senza bersaglio da scegliere.
+  await clickSquare(paginaBruno, 'e7', 'black');
+  await clickSquare(paginaBruno, 'e6', 'black');
+  await expect(paginaAnna.locator('.turn-line')).toContainText('Tocca a te');
+  await clickSquare(paginaAnna, 'h2', 'white');
+  await clickSquare(paginaAnna, 'h3', 'white');
   const abilitaBruno = paginaBruno.locator('.card.abilities');
   await expect(abilitaBruno).toBeVisible();
+  await expect(paginaBruno.locator('.turn-line')).toContainText('Tocca a te');
   await abilitaBruno.locator('.ability-card', { hasText: 'Crista' }).locator('.use-btn').click();
   await expect(paginaBruno.locator('.move-san').last()).toContainText('Comunicato in maiuscolo');
   await expect(paginaAnna.locator('.move-san').last()).toContainText('Comunicato in maiuscolo');
-  await expect(paginaAnna.locator('.move')).toHaveCount(2);
+  await expect(paginaAnna.locator('.move')).toHaveCount(4);
 
   // Nessun pezzo (re, donna e pedoni compresi) deve restare sull'immagine di default (cburnett).
   const immaginiPezzi = await paginaAnna.locator('piece').evaluateAll((els) =>

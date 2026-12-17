@@ -22,20 +22,19 @@ describe('QA round 1: promozione e capturedOwn', () => {
 });
 
 describe('QA round 1: Comunicato in maiuscolo', () => {
-  it("salta i pedoni che finirebbero sulla 1ª/8ª traversa invece di far fallire l'abilità", () => {
-    const position = withHand('4k3/p7/8/4p3/8/8/8/4K3 w - - 0 1', 'comunicato-in-maiuscolo');
+  it('con due alfieri elimina un pedone per diagonale, ma non quelli coperti da un altro pezzo', () => {
+    // b4 vede c5 (pedone) e a5; f4 vede e5 (pedone) e g5 (cavallo davanti al pedone h6)
+    const position = withHand('4k3/8/7p/2p1p1n1/1B3B2/8/8/4K3 w - - 0 1', 'comunicato-in-maiuscolo');
     const played = position.playAction!({ kind: 'ability', id: 'comunicato-in-maiuscolo', payload: { type: 'none' } });
-    expect(played).not.toBeNull();
-    expect(played!.position.fen.split(' ')[0]).toBe('4k3/p7/4p3/8/8/8/8/4K3');
+    expect(played!.label).toBe('Comunicato in maiuscolo — 2 pedoni eliminati');
+    expect(played!.position.fen.split(' ')[0]).toBe('4k3/8/7p/6n1/1B3B2/8/8/4K3');
   });
 
-  it('vale anche per i pedoni bianchi sulla 2ª traversa', () => {
-    const position = discepoliFromFen('4k3/8/8/8/8/4P3/P7/4K3 b - - 0 1')!.withChosenAbilities!('black', [
+  it('non si può giocare se gli alfieri non vedono pedoni avversari', () => {
+    const position = discepoliFromFen('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1')!.withChosenAbilities!('black', [
       'comunicato-in-maiuscolo',
     ]);
-    const played = position.playAction!({ kind: 'ability', id: 'comunicato-in-maiuscolo', payload: { type: 'none' } });
-    expect(played).not.toBeNull();
-    expect(played!.position.fen.split(' ')[0]).toBe('4k3/8/8/8/8/8/P3P3/4K3');
+    expect(position.playAction!({ kind: 'ability', id: 'comunicato-in-maiuscolo', payload: { type: 'none' } })).toBeNull();
   });
 });
 

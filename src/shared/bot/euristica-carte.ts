@@ -209,7 +209,7 @@ export const DRAFT_VALUE: Record<AbilityId, number> = {
   'al-patibolo': 4,
   'raggio-di-pippo': 4,
   degradazione: 3,
-  'comunicato-in-maiuscolo': 2,
+  'comunicato-in-maiuscolo': 6,
   'fuori-dai-piedi-eco': 3,
   'manda-la-mappa-eco': 4,
   'al-patibolo-eco': 5,
@@ -233,8 +233,8 @@ export const chooseDraftPick = (
   rng: () => number = Math.random,
 ): AbilityId => {
   if (available.length === 0) throw new Error('chooseDraftPick: nessuna abilità disponibile');
-  const pawnPlay: AbilityId[] = ['rivolta', 'comunicato-in-maiuscolo'];
-  const pawnHunt: AbilityId[] = ['cannonata', 'purga-purga'];
+  const pawnPlay: AbilityId[] = ['rivolta', 'elezioni-anticipate'];
+  const pawnHunt: AbilityId[] = ['cannonata', 'purga-purga', 'comunicato-in-maiuscolo'];
   const score = (id: AbilityId): number => {
     let value = DRAFT_VALUE[id] ?? 0;
     if (id === 'ronin' && mine.length === 0) value -= 1; // inutile finché non perdi pezzi
