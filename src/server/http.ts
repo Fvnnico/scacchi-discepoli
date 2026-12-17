@@ -294,9 +294,7 @@ export const createApp = ({ store, now = Date.now }: AppOptions): App => {
     wss.handleUpgrade(req, socket, head, (ws) => hub.handleConnection(ws, gameId));
   });
 
-  const pinger = setInterval(() => {
-    for (const client of wss.clients) client.ping();
-  }, 25_000);
+  const pinger = setInterval(() => hub.heartbeat(), 25_000);
   pinger.unref?.();
 
   const ticker = setInterval(() => hub.tick(), 500);

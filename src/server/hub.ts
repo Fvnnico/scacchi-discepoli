@@ -183,7 +183,10 @@ export class Hub {
     ws.on('close', () => {
       clearTimeout(helloTimeout);
       room.delete(client);
-      if (room.size === 0) this.rooms.delete(gameId);
+      if (room.size === 0) {
+        this.rooms.delete(gameId);
+        this.spectatorVotes.delete(gameId);
+      }
       if (client.color) {
         client.game.detach(client.color, this.now());
         this.broadcast(client.game);
@@ -454,6 +457,20 @@ export class Hub {
     for (const game of this.store.all()) {
       const changed = game.settle(now) || game.settleDraft(now) || game.settleAbandoned(now);
       if (changed) this.broadcast(game);
+    }
+  }
+
+  /** Chiude chi non ha risposto al ping precedente: una connessione morta in silenzio non conta più come presente. */
+  heartbeat(): void {
+    for (const room of this.rooms.values()) {
+      for (const client of room) {
+        if (!client.alive) {
+          client.ws.terminate();
+          continue;
+        }
+        client.alive = false;
+        client.ws.ping();
+      }
     }
   }
 

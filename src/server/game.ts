@@ -532,7 +532,7 @@ export class Game {
     if (this.status() !== 'draft') return false;
     if (this.draftDeadline === null || now < this.draftDeadline) return false;
     const pool = this.draftAvailable(DRAFT_ORDER[this.draftIndex]!);
-    const pick = pool[Math.floor(Math.random() * pool.length)]!;
+    const pick = pool[Math.floor(this.rng() * pool.length)]!;
     this.commitDraftPick(pick, now);
     this.updatedAt = now;
     return true;
