@@ -1,7 +1,9 @@
+import { EventEmitter } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { createApp, type App } from '../src/server/http.ts';
+import { Hub } from '../src/server/hub.ts';
 import { Store } from '../src/server/store.ts';
 import type { GameView, ServerMessage } from '../src/shared/protocol.ts';
 
@@ -387,5 +389,23 @@ describe('server HTTP e WebSocket', () => {
     const html = await response.text();
     expect(html).toContain('Anna ti sfida a scacchi');
     expect(html).toContain(`/partita/${id}`);
+  });
+
+  it('chiude chi non risponde al ping', () => {
+    const store = new Store();
+    const game = store.create({ createdAt: 0, variant: 'classic', theme: 'classico', tcId: '5+3', visibility: 'private' });
+    const hub = new Hub(store, () => 0);
+    const calls: string[] = [];
+    const ws = Object.assign(new EventEmitter(), {
+      ping: () => calls.push('ping'),
+      terminate: () => calls.push('terminate'),
+    });
+    hub.handleConnection(ws as unknown as WebSocket, game.id);
+    hub.heartbeat();
+    ws.emit('pong');
+    hub.heartbeat();
+    expect(calls).toEqual(['ping', 'ping']);
+    hub.heartbeat();
+    expect(calls).toEqual(['ping', 'ping', 'terminate']);
   });
 });
