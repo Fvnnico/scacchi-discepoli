@@ -18,12 +18,13 @@ export const SpectatorVoteBar = ({ view, onVote }: Props) => {
     const fav: Color = preds.white >= preds.black ? 'white' : 'black';
     const favCount = fav === 'white' ? preds.white : preds.black;
     const favLabel = fav === 'white' ? whiteLabel : blackLabel;
+    const plural = favCount === 1 ? 'aveva' : 'avevano';
     const verdict =
       view.result?.winner === null
         ? 'è finita patta!'
         : view.result?.winner === fav
-          ? 'avevano ragione!'
-          : 'ci avevano sperato!';
+          ? `${plural} ragione!`
+          : `ci ${plural} sperato!`;
     return (
       <div class="card spectator-summary" data-testid="spectator-summary">
         <strong>Tifo del pubblico:</strong> {favCount} spettator{favCount === 1 ? 'e' : 'i'} su {total} tifav

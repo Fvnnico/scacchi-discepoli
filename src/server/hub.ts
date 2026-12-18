@@ -9,7 +9,7 @@ import type { ClientMessage, ServerMessage } from '../shared/protocol.ts';
 import type { Color } from '../shared/variant.ts';
 import { opposite } from '../shared/variant.ts';
 import { pickChaosModifier } from '../shared/caos.ts';
-import { applyResultToSeries, type Game } from './game.ts';
+import type { Game } from './game.ts';
 import { newToken } from './ids.ts';
 import { RateLimiter } from './limits.ts';
 import type { Store } from './store.ts';
@@ -183,7 +183,10 @@ export class Hub {
     ws.on('close', () => {
       clearTimeout(helloTimeout);
       room.delete(client);
-      if (room.size === 0) this.rooms.delete(gameId);
+      if (room.size === 0) {
+        this.rooms.delete(gameId);
+        this.spectatorVotes.delete(gameId);
+      }
       if (client.color) {
         client.game.detach(client.color, this.now());
         this.broadcast(client.game);
@@ -324,6 +327,10 @@ export class Hub {
         this.broadcast(game);
         return;
       }
+      if (this.store.full) {
+        send(client.ws, { t: 'error', code: 'troppe_partite' });
+        return;
+      }
       const next = this.store.create({
         createdAt: now,
         variant: game.variantId,
@@ -334,22 +341,14 @@ export class Hub {
         chaos: game.chaos ? pickChaosModifier() : null,
         draftMode: game.draftMode,
       });
-      const series = applyResultToSeries(
-        {
-          seriesOrder: game.seriesOrder,
-          seriesWins: game.seriesWins,
-          seriesDraws: game.seriesDraws,
-          ...(game.seriesFirstColor ? { seriesFirstColor: game.seriesFirstColor } : {}),
-        },
-        game.seats,
-        game.result!,
-      );
+      const series = game.seriesWithResult();
       next.seriesOrder = series.seriesOrder;
       next.seriesWins = series.seriesWins;
       next.seriesDraws = series.seriesDraws;
       next.seriesFirstColor = series.seriesFirstColor ?? null;
       const token = newToken();
       next.seat(opposite(color), game.seats[color]!.name, token, now);
+      next.reserved = true;
       game.rematchId = next.id;
       game.rematchOfferedBy = color;
       game.rematchToken = token;
@@ -358,14 +357,21 @@ export class Hub {
       return;
     }
     if (answer === 'decline') {
-      game.rematchOfferedBy = null;
-      game.rematchId = null;
-      game.rematchToken = null;
-      game.updatedAt = now;
+      this.dropRematch(game, now);
       this.broadcast(game);
       return;
     }
     this.acceptRematch(game, color);
+  }
+
+  /** Ritira la proposta di rivincita e cancella la partita preparata, se nessuno ci è ancora entrato. */
+  private dropRematch(game: Game, now: number): void {
+    const next = game.rematchId ? this.store.get(game.rematchId) : undefined;
+    if (next?.reserved) this.store.delete(next.id);
+    game.rematchOfferedBy = null;
+    game.rematchId = null;
+    game.rematchToken = null;
+    game.updatedAt = now;
   }
 
   private acceptRematch(game: Game, color: Color): void {
@@ -374,21 +380,17 @@ export class Hub {
     const offerer = game.rematchOfferedBy;
     const reply = this.socketOf(game, color);
     if (!next || !offerer || offerer === color) {
-      game.rematchOfferedBy = null;
-      game.rematchId = null;
-      game.rematchToken = null;
-      game.updatedAt = now;
+      this.dropRematch(game, now);
       if (reply) send(reply, { t: 'error', code: 'rivincita_non_disponibile' });
       this.broadcast(game);
       return;
     }
     const token = newToken();
-    const seated = next.join(game.seats[color]!.name, token, now);
-    if (!seated) {
+    if (!next.reserved || !next.seat(opposite(color), game.seats[color]!.name, token, now)) {
       if (reply) send(reply, { t: 'error', code: 'rivincita_non_disponibile' });
       return;
     }
-    const offererColor = opposite(color);
+    next.reserved = false;
     for (const client of this.rooms.get(game.id) ?? []) {
       const target = client.color === color ? token : client.color === offerer ? game.rematchToken : null;
       if (target) send(client.ws, { t: 'moveTo', id: next.id, token: target });
@@ -446,6 +448,20 @@ export class Hub {
     for (const game of this.store.all()) {
       const changed = game.settle(now) || game.settleDraft(now) || game.settleAbandoned(now);
       if (changed) this.broadcast(game);
+    }
+  }
+
+  /** Chiude chi non ha risposto al ping precedente: una connessione morta in silenzio non conta più come presente. */
+  heartbeat(): void {
+    for (const room of this.rooms.values()) {
+      for (const client of room) {
+        if (!client.alive) {
+          client.ws.terminate();
+          continue;
+        }
+        client.alive = false;
+        client.ws.ping();
+      }
     }
   }
 

@@ -50,6 +50,7 @@ export class GameSocket {
       this.pingTimer = window.setInterval(() => this.send({ t: 'ping' }), 20_000);
     };
     ws.onmessage = (event) => {
+      if (this.stopped || this.ws !== ws) return;
       let message: Record<string, unknown>;
       try {
         message = JSON.parse(String(event.data)) as Record<string, unknown>;

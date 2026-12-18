@@ -6,6 +6,7 @@ import { Game, type GameSnapshot } from './game.ts';
 import { newGameId } from './ids.ts';
 
 export const GAME_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+export const MAX_GAMES = 5_000;
 
 interface PersistedFile {
   version: 1;
@@ -24,6 +25,10 @@ export class Store {
 
   get size(): number {
     return this.games.size;
+  }
+
+  get full(): boolean {
+    return this.games.size >= MAX_GAMES;
   }
 
   get(id: string): Game | undefined {
@@ -50,6 +55,10 @@ export class Store {
     this.games.set(id, game);
     this.save();
     return game;
+  }
+
+  delete(id: string): void {
+    if (this.games.delete(id)) this.save();
   }
 
   /** Cancella le partite vecchie. Restituisce gli id tolti. */

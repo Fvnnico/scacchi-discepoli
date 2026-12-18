@@ -90,7 +90,7 @@ test('Pronostico spettatori, battuta Discepolo, Animazioni ridotte, Recap Stockf
   await pB.getByRole('button', { name: 'Conferma abbandono' }).click();
 
   // Riepilogo tifo spettatori, Cartolina PNG e Recap Stockfish live
-  await expect(pA.getByTestId('spectator-summary')).toContainText('avevano ragione');
+  await expect(pA.getByTestId('spectator-summary')).toContainText('1 spettatore su 1 tifava Impero — aveva ragione');
   await expect(pA.getByTestId('share-card-btn')).toBeVisible();
   await pA.getByTestId('recap-start').click();
   await expect(pA.getByTestId('recap-panel')).not.toContainText('Analisi in corso', { timeout: 20_000 });

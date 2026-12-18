@@ -62,6 +62,7 @@ export interface GameSnapshot {
   rematchOfferedBy: Color | null;
   rematchId: string | null;
   rematchToken?: string | null;
+  reserved?: boolean;
   draftChosen: Record<Color, AbilityId[]>;
   draftIndex: number;
   draftDeadline: number | null;
@@ -181,6 +182,8 @@ export class Game {
   rematchOfferedBy: Color | null = null;
   rematchId: string | null = null;
   rematchToken: string | null = null;
+  /** Rivincita non ancora accettata: il posto libero spetta solo all'avversario della partita precedente. */
+  reserved = false;
   /** Punteggio di serie riportato dalla partita precedente della catena di rivincite; null prima della prima rivincita. */
   seriesOrder: [string, string] | null = null;
   seriesWins: Record<string, number> = {};
@@ -291,6 +294,7 @@ export class Game {
     game.rematchOfferedBy = snapshot.rematchOfferedBy;
     game.rematchId = snapshot.rematchId;
     game.rematchToken = snapshot.rematchToken ?? null;
+    game.reserved = snapshot.reserved ?? false;
     game.seriesOrder = snapshot.seriesOrder ?? null;
     game.seriesWins = { ...(snapshot.seriesWins ?? {}) };
     game.seriesDraws = snapshot.seriesDraws ?? 0;
@@ -319,6 +323,7 @@ export class Game {
       rematchOfferedBy: this.rematchOfferedBy,
       rematchId: this.rematchId,
       rematchToken: this.rematchToken,
+      reserved: this.reserved,
       draftChosen: { white: [...this.draftChosen.white], black: [...this.draftChosen.black] },
       draftIndex: this.draftIndex,
       draftDeadline: this.draftDeadline,
@@ -356,7 +361,7 @@ export class Game {
   }
 
   openSeat(): Color | null {
-    if (this.status() !== 'waiting') return null;
+    if (this.status() !== 'waiting' || this.reserved) return null;
     if (!this.seats.white) return 'white';
     if (!this.seats.black) return 'black';
     return null;
@@ -527,7 +532,7 @@ export class Game {
     if (this.status() !== 'draft') return false;
     if (this.draftDeadline === null || now < this.draftDeadline) return false;
     const pool = this.draftAvailable(DRAFT_ORDER[this.draftIndex]!);
-    const pick = pool[Math.floor(Math.random() * pool.length)]!;
+    const pick = pool[Math.floor(this.rng() * pool.length)]!;
     this.commitDraftPick(pick, now);
     this.updatedAt = now;
     return true;
@@ -815,11 +820,23 @@ export class Game {
     return { abilities: { white: build('white'), black: build('black') }, capturedOwn: extra.capturedOwn };
   }
 
+  /** Serie comprensiva del risultato di questa partita, se è finita. */
+  seriesWithResult(): SeriesState {
+    const current: SeriesState = {
+      seriesOrder: this.seriesOrder,
+      seriesWins: this.seriesWins,
+      seriesDraws: this.seriesDraws,
+      ...(this.seriesFirstColor ? { seriesFirstColor: this.seriesFirstColor } : {}),
+    };
+    return this.result ? applyResultToSeries(current, this.seats, this.result) : current;
+  }
+
   /** Presente solo a partire dalla seconda partita di una serie di rivincite. */
   seriesView(): SeriesScoreView | undefined {
     if (!this.seriesOrder) return undefined;
-    const [a, b] = this.seriesOrder;
-    return { names: [displaySeriesName(a), displaySeriesName(b)], wins: [this.seriesWins[a] ?? 0, this.seriesWins[b] ?? 0], draws: this.seriesDraws };
+    const series = this.seriesWithResult();
+    const [a, b] = series.seriesOrder!;
+    return { names: [displaySeriesName(a), displaySeriesName(b)], wins: [series.seriesWins[a] ?? 0, series.seriesWins[b] ?? 0], draws: series.seriesDraws };
   }
 
   viewFor(color: Color | null, now: number): GameView {

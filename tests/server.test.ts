@@ -1,7 +1,9 @@
+import { EventEmitter } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { createApp, type App } from '../src/server/http.ts';
+import { Hub } from '../src/server/hub.ts';
 import { Store } from '../src/server/store.ts';
 import type { GameView, ServerMessage } from '../src/shared/protocol.ts';
 
@@ -256,6 +258,37 @@ describe('server HTTP e WebSocket', () => {
     await nextWhite.close();
   });
 
+  it('la rivincita in attesa non si lascia occupare da altri e sparisce se rifiutata', async () => {
+    const { base, port } = await startApp();
+    const created = await createGame(base, { name: 'Anna', color: 'white', tc: '5+3', variant: 'classic' });
+    const { id, token } = created.body as unknown as { id: string; token: string };
+    const white = await openClient(port, id);
+    white.send({ t: 'hello', token });
+    await white.waitFor(latestState, 'bianco');
+    const black = await openClient(port, id);
+    black.send({ t: 'join', name: 'Bruno' });
+    await black.waitFor((client) => client.joined, 'iscrizione');
+    white.send({ t: 'resign' });
+    await white.waitFor((client) => (latestState(client)?.status === 'ended' ? true : undefined), 'fine partita');
+    white.send({ t: 'rematch', a: 'offer' });
+    const nextId = await black.waitFor((client) => latestState(client)?.rematch.nextId ?? undefined, 'proposta');
+
+    const intruder = await openClient(port, nextId);
+    intruder.send({ t: 'hello' });
+    expect((await intruder.waitFor(latestState, 'stato della rivincita')).openSeat).toBeNull();
+    intruder.send({ t: 'join', name: 'Ladro' });
+    expect(await intruder.waitFor((client) => client.errors[0], 'rifiuto')).toBe('posti_pieni');
+    await intruder.close();
+
+    black.send({ t: 'rematch', a: 'decline' });
+    await white.waitFor((client) => (latestState(client)?.rematch.nextId === null ? true : undefined), 'rifiuto');
+    const late = await openClient(port, nextId);
+    expect(await new Promise<number>((done) => late.ws.once('close', (code) => done(code)))).toBe(4004);
+
+    await white.close();
+    await black.close();
+  });
+
   it('risponde 400 a un percorso con codifica malformata e 404 a un asset mancante', async () => {
     const { base } = await startApp();
     expect((await fetch(`${base}/%E0%A4%A`)).status).toBe(400);
@@ -356,5 +389,23 @@ describe('server HTTP e WebSocket', () => {
     const html = await response.text();
     expect(html).toContain('Anna ti sfida a scacchi');
     expect(html).toContain(`/partita/${id}`);
+  });
+
+  it('chiude chi non risponde al ping', () => {
+    const store = new Store();
+    const game = store.create({ createdAt: 0, variant: 'classic', theme: 'classico', tcId: '5+3', visibility: 'private' });
+    const hub = new Hub(store, () => 0);
+    const calls: string[] = [];
+    const ws = Object.assign(new EventEmitter(), {
+      ping: () => calls.push('ping'),
+      terminate: () => calls.push('terminate'),
+    });
+    hub.handleConnection(ws as unknown as WebSocket, game.id);
+    hub.heartbeat();
+    ws.emit('pong');
+    hub.heartbeat();
+    expect(calls).toEqual(['ping', 'ping']);
+    hub.heartbeat();
+    expect(calls).toEqual(['ping', 'ping', 'terminate']);
   });
 });
