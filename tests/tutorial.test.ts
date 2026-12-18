@@ -71,18 +71,20 @@ describe('tutorial: lezioni interattive verificate sul motore', () => {
     expect(judgeLessonAction(setup, { kind: 'move', uci: 'd1d2' }).kind).toBe('wrong');
   });
 
-  it('Ban evasion (nuova regola): il Cavallo non può catturare la Donna né dare scacco col secondo salto', () => {
+  it('Ban evasion (nuova regola): il Cavallo cattura solo pedoni e non dà scacco col secondo salto', () => {
     const setup = LESSONS.find((l) => l.id === 'doppio-salto')!.practice!;
     // percorsi validi della lezione: finiscono su f7 (fork) passando da g5 o d6
     const paths = banEvasionPaths(setup.fen, 'white').filter(([, , f]) => f === 'f7');
     expect(paths.map(([, m]) => m).sort()).toEqual(['d6', 'g5']);
-    // Donna nera in f7: il secondo salto non può catturarla
-    const conDonna = banEvasionPaths('3r3r/5q2/8/8/4N3/8/k7/4K3 w - - 0 1', 'white');
-    expect(conDonna.some(([, , f]) => f === 'f7')).toBe(false);
+    // Donna o Torre nera in f7: il secondo salto non può catturarle
+    for (const piece of ['q', 'r']) {
+      const paths = banEvasionPaths(`3r3r/5${piece}2/8/8/4N3/8/k7/4K3 w - - 0 1`, 'white');
+      expect(paths.some(([, , f]) => f === 'f7')).toBe(false);
+    }
     // Re nero in e6: il Cavallo (e3) non può fermarsi su nessuna casa da cui lo attaccherebbe
     const conRe = banEvasionPaths('8/8/4k3/8/8/4N3/8/4K3 w - - 0 1', 'white');
     for (const [, , f] of conRe) expect(['d8', 'f8', 'c7', 'g7', 'c5', 'g5', 'd4', 'f4']).not.toContain(f);
     expect(ABILITIES['ban-evasion'].text).toContain('non può dare scacco');
-    expect(ABILITIES['ban-evasion'].text).toContain('non la Donna');
+    expect(ABILITIES['ban-evasion'].text).toContain('solo un pedone');
   });
 });

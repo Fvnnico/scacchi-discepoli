@@ -1,23 +1,25 @@
-import { makeSquare, parseSquare } from 'chessops/util';
+import { makeSquare, parseSquare, squareRank } from 'chessops/util';
 import { isZenCorner } from '../geometry.ts';
 import type { AbilityApplyContext, AbilityModule, AbilityQueryContext } from '../ability.ts';
 import type { AbilityPayload } from '../discepoli-types.ts';
 
 const kingSquare = (ctx: AbilityQueryContext): number | undefined => ctx.board.king.intersect(ctx.board[ctx.color]).singleSquare();
 
-/** Pezzi propri (né re né pedoni, né angoli ZEN) con cui il re può scambiarsi di posto. */
+/** Pezzi propri (né re, né angoli ZEN) con cui il re può scambiarsi di posto; i pedoni solo se non finirebbero in 1ª/8ª traversa. */
 const candidates = (ctx: AbilityQueryContext): string[] => {
   const king = kingSquare(ctx);
   if (king === undefined || isZenCorner(makeSquare(king))) return [];
-  const pieces = ctx.board[ctx.color].diff(ctx.board.king).diff(ctx.board.pawn);
+  const kingRank = squareRank(king);
+  let pieces = ctx.board[ctx.color].diff(ctx.board.king);
+  if (kingRank === 0 || kingRank === 7) pieces = pieces.diff(ctx.board.pawn);
   return [...pieces].map(makeSquare).filter((sq) => !isZenCorner(sq));
 };
 
-/** Fresh (Re) — 2ª abilità. Colpo di stato: il re si scambia di posto con un tuo pezzo (non pedone). */
+/** Fresh (Re) — 2ª abilità. Colpo di stato: il re si scambia di posto con un tuo pezzo, anche un pedone. */
 export const colpoDiStato: AbilityModule = {
   id: 'colpo-di-stato',
   characterId: 'fresh',
-  text: 'Il tuo re si scambia di posto con un tuo pezzo a scelta (non un pedone).',
+  text: 'Il tuo re si scambia di posto con un tuo pezzo a scelta, anche un pedone (ma non se il pedone finirebbe in 1ª/8ª traversa).',
   targetKind: 'square',
 
   targets: candidates,

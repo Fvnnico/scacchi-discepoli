@@ -73,7 +73,7 @@ export const LESSONS: readonly Lesson[] = [
     intro: [
       `Prima della partita scegli 3 abilità: sono le tue carte in mano. Ogni volta che dai scacco peschi 1 carta casuale, fino a ${MAX_DRAWS_PER_PLAYER} pescate a partita.`,
       'Per giocare una carta: clicca la carta, poi (se serve) il bersaglio sulla scacchiera. Usare una carta consuma il turno e la carta si scarta.',
-      'Le abilità immediate non hanno bersaglio: basta cliccare la carta. Fuori dai piedi! spinge ogni pezzo avversario adiacente alla tua Donna di una casa più lontano.',
+      'Le abilità immediate non hanno bersaglio: basta cliccare la carta. Fuori dai piedi! fa arretrare di una casa il primo pezzo avversario entro 2 case dalla tua Donna in ogni direzione; chi non ha spazio per arretrare viene eliminato.',
     ],
     practice: {
       fen: '4k3/8/8/3pp3/3Q4/8/8/4K3 w - - 0 1',
@@ -93,7 +93,7 @@ export const LESSONS: readonly Lesson[] = [
     kind: 'pratica',
     intro: [
       'Altre carte chiedono un bersaglio: dopo il clic sulla carta le case valide si illuminano sulla scacchiera e clicchi quella che vuoi.',
-      'Al patibolo (Jodus, Torre) esegue un pedone avversario adiacente a una delle tue Torri. La Torre in f6 ha due pedoni vicini: scegline uno.',
+      'Al patibolo (Jodus, Torre) esegue un pezzo avversario (non Re né Donna) adiacente a una delle tue Torri. La Torre in f6 ha due pedoni vicini: scegline uno.',
     ],
     practice: {
       fen: '6k1/5ppp/5R2/8/8/8/8/4K3 w - - 0 1',
@@ -132,8 +132,8 @@ export const LESSONS: readonly Lesson[] = [
     title: 'Il doppio salto: Ban evasion',
     kind: 'pratica',
     intro: [
-      'Ban evasion (Vnder, Cavallo): un tuo Cavallo fa due salti nello stesso turno. Il primo deve atterrare su una casa libera; il secondo può catturare.',
-      'Regola aggiornata: il secondo salto non può catturare la Donna e non può dare scacco al Re avversario. Serve quindi per forchette e per rompere la difesa, non per il matto diretto.',
+      'Ban evasion (Vnder, Cavallo): un tuo Cavallo fa due salti nello stesso turno. Il primo deve atterrare su una casa libera; il secondo può catturare un pedone.',
+      'Regola aggiornata: il secondo salto cattura solo pedoni e non può dare scacco al Re avversario. Serve quindi per forchette e per infiltrarsi, non per vincere materiale o dare matto diretto.',
       'Clicca la carta, poi il Cavallo, la casa del primo salto e infine la casa di arrivo. Qui il Cavallo in e4 può forchettare le due Torri nere, senza dare scacco.',
     ],
     practice: {

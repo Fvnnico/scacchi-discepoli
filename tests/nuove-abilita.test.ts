@@ -3,7 +3,7 @@ import { ABILITIES } from '../src/shared/abilities/index.ts';
 import { CHARACTERS } from '../src/shared/characters/index.ts';
 import { CHAOS_IDS } from '../src/shared/caos.ts';
 import { initialExtraState, type AbilityId } from '../src/shared/discepoli-types.ts';
-import { discepoliFromFen } from '../src/shared/discepoli.ts';
+import { discepoliFromFen, pairChoices } from '../src/shared/discepoli.ts';
 import { Game } from '../src/server/game.ts';
 
 const withHand = (fen: string, hand: AbilityId[]) => {
@@ -21,7 +21,7 @@ describe('9 nuove seconde abilità (18 totali)', () => {
     }
   });
 
-  it('Colpo di stato scambia il re con un pezzo proprio non pedone', () => {
+  it('Colpo di stato scambia il re con un pezzo proprio, il pedone solo se non finisce in 1ª/8ª traversa', () => {
     const pos = withHand('4k3/8/8/8/8/8/4P3/R3K3 w - - 0 1', ['colpo-di-stato']);
     // a1 è angolo ZEN quindi escluso; usiamo una torre su d1
     const pos2 = withHand('4k3/8/8/8/8/8/4P3/3RK3 w - - 0 1', ['colpo-di-stato']);
@@ -30,6 +30,10 @@ describe('9 nuove seconde abilità (18 totali)', () => {
     expect(played).not.toBeNull();
     expect(played!.position.fen).toContain('3KR3');
     expect(pos.abilityTargets!('colpo-di-stato')).toEqual([]);
+    const pawn = withHand('4k3/8/8/8/3P4/4K3/8/8 w - - 0 1', ['colpo-di-stato']);
+    expect(pawn.abilityTargets!('colpo-di-stato')).toEqual(['d4']);
+    const swapped = pawn.playAction!({ kind: 'ability', id: 'colpo-di-stato', payload: { type: 'square', square: 'd4' } });
+    expect(swapped!.position.fen.split(' ')[0]).toBe('4k3/8/8/8/3K4/4P3/8/8');
   });
 
   it('Raggio di Pippo elimina i primi pedoni avversari nelle 8 direzioni', () => {
@@ -40,35 +44,44 @@ describe('9 nuove seconde abilità (18 totali)', () => {
     expect(played!.position.fen.split(' ')[0]).toBe('4k3/8/8/8/3Q4/8/8/4K3');
   });
 
-  it('Cannonata elimina un pezzo avversario oltre 1 schermo senza muovere la torre', () => {
-    const pos = withHand('4k3/3n4/8/3P4/8/8/8/3RK3 w - - 0 1', ['cannonata']);
+  it('Cannonata elimina un pedone avversario oltre 1 schermo senza muovere la torre', () => {
+    const pos = withHand('4k3/3p4/8/3P4/8/8/8/3RK3 w - - 0 1', ['cannonata']);
     expect(pos.abilityTargets!('cannonata')).toEqual(['d7']);
     const played = pos.playAction!({ kind: 'ability', id: 'cannonata', payload: { type: 'square', square: 'd7' } });
     expect(played).not.toBeNull();
     expect(played!.position.fen.split(' ')[0]).toBe('4k3/8/8/3P4/8/8/8/3RK3');
+    expect(withHand('4k3/3n4/8/3P4/8/8/8/3RK3 w - - 0 1', ['cannonata']).abilityTargets!('cannonata')).toEqual([]);
   });
 
-  it('Degradazione trasforma un cavallo/alfiere avversario adiacente alla torre in pedone', () => {
+  it('Degradazione trasforma un cavallo/alfiere avversario entro 2 case dalla torre in pedone', () => {
     const pos = withHand('4k3/8/8/3Rn3/8/8/8/4K3 w - - 0 1', ['degradazione']);
     expect(pos.abilityTargets!('degradazione')).toEqual(['e5']);
     const played = pos.playAction!({ kind: 'ability', id: 'degradazione', payload: { type: 'square', square: 'e5' } });
     expect(played).not.toBeNull();
     expect(played!.position.fen).toContain('3Rp3');
+    expect(withHand('4k3/8/8/3R1b2/8/8/8/4K3 w - - 0 1', ['degradazione']).abilityTargets!('degradazione')).toEqual(['f5']);
+    expect(withHand('4k3/8/8/3R2b1/8/8/8/4K3 w - - 0 1', ['degradazione']).abilityTargets!('degradazione')).toEqual([]);
   });
 
-  it('Cambio di colore sposta un alfiere di 1 casa ortogonale su casa libera', () => {
+  it('Cambio di colore sposta un alfiere di 1 casa ortogonale, anche catturando (non re né donna)', () => {
     const pos = withHand('4k3/8/8/8/3B4/8/8/4K3 w - - 0 1', ['cambio-di-colore']);
     const played = pos.playAction!({ kind: 'ability', id: 'cambio-di-colore', payload: { type: 'squarePair', a: 'd4', b: 'd5' } });
     expect(played).not.toBeNull();
     expect(played!.position.fen).toContain('3B4/8/8/8/4K3');
+    const capture = withHand('4k3/8/8/3n4/2qB4/8/8/4K3 w - - 0 1', ['cambio-di-colore']);
+    const taken = capture.playAction!({ kind: 'ability', id: 'cambio-di-colore', payload: { type: 'squarePair', a: 'd4', b: 'd5' } });
+    expect(taken!.position.fen.split(' ')[0]).toBe('4k3/8/8/3B4/2q5/8/8/4K3');
+    expect(taken!.position.extra!.capturedOwn.black).toEqual(['knight']);
+    expect(capture.playAction!({ kind: 'ability', id: 'cambio-di-colore', payload: { type: 'squarePair', a: 'd4', b: 'c4' } })).toBeNull();
   });
 
-  it('Elezioni anticipate promuove ad alfiere un pedone sulla 6ª traversa', () => {
+  it('Elezioni anticipate promuove ad alfiere un pedone sulla 5ª o 6ª traversa', () => {
     const pos = withHand('4k3/8/3P4/8/8/8/8/4K3 w - - 0 1', ['elezioni-anticipate']);
     expect(pos.abilityTargets!('elezioni-anticipate')).toEqual(['d6']);
     const played = pos.playAction!({ kind: 'ability', id: 'elezioni-anticipate', payload: { type: 'square', square: 'd6' } });
     expect(played).not.toBeNull();
     expect(played!.position.fen).toContain('3B4');
+    expect(withHand('4k3/8/8/2P5/1P6/8/8/4K3 w - - 0 1', ['elezioni-anticipate']).abilityTargets!('elezioni-anticipate')).toEqual(['c5']);
   });
 
   it('Alt account scambia un proprio cavallo con un cavallo avversario', () => {
@@ -78,18 +91,35 @@ describe('9 nuove seconde abilità (18 totali)', () => {
     expect(played!.position.fen.split(' ')[0]).toBe('4k3/8/5N2/8/8/2n5/8/4K3');
   });
 
-  it('Ricomincia da capo riporta un pezzo su una casa di partenza libera del suo tipo', () => {
-    const pos = withHand('4k3/8/8/8/4N3/8/8/4K3 w - - 0 1', ['ricomincia-da-capo']);
-    const played = pos.playAction!({ kind: 'ability', id: 'ricomincia-da-capo', payload: { type: 'squarePair', a: 'e4', b: 'g1' } });
+  it('Ricomincia da capo riporta un pezzo avversario su una sua casa di partenza libera', () => {
+    const pos = withHand('4k3/8/8/8/4n3/8/8/4K3 w - - 0 1', ['ricomincia-da-capo']);
+    const played = pos.playAction!({ kind: 'ability', id: 'ricomincia-da-capo', payload: { type: 'squarePair', a: 'e4', b: 'g8' } });
     expect(played).not.toBeNull();
-    expect(played!.position.fen).toContain('4K1N1');
+    expect(played!.position.fen).toContain('4k1n1');
+    const own = withHand('4k3/8/8/8/4N3/8/8/4K3 w - - 0 1', ['ricomincia-da-capo']);
+    expect(own.playAction!({ kind: 'ability', id: 'ricomincia-da-capo', payload: { type: 'squarePair', a: 'e4', b: 'g1' } })).toBeNull();
+    const queen = withHand('4k3/8/8/8/4q3/8/8/4K3 w - - 0 1', ['ricomincia-da-capo']);
+    expect(queen.abilityTargets!('ricomincia-da-capo')).toEqual([]);
   });
 
-  it('Linciaggio cattura di lato un pezzo avversario sulla stessa traversa', () => {
+  it('Linciaggio cattura di lato un pezzo avversario non difeso sulla stessa traversa', () => {
     const pos = withHand('4k3/8/8/3Pn3/8/8/8/4K3 w - - 0 1', ['linciaggio']);
     const played = pos.playAction!({ kind: 'ability', id: 'linciaggio', payload: { type: 'squarePair', a: 'd5', b: 'e5' } });
     expect(played).not.toBeNull();
     expect(played!.position.fen).toContain('4P3');
+    const defended = withHand('4k3/8/5p2/3Pn3/8/8/8/4K3 w - - 0 1', ['linciaggio']);
+    expect(defended.abilityTargets!('linciaggio')).toEqual([]);
+    expect(defended.playAction!({ kind: 'ability', id: 'linciaggio', payload: { type: 'squarePair', a: 'd5', b: 'e5' } })).toBeNull();
+  });
+
+  it('pairChoices propone solo seconde case valide, in qualsiasi ordine di clic', () => {
+    const governo = withHand('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w - - 0 1', ['governo-fantoccio']);
+    const fromB1 = pairChoices(governo, 'governo-fantoccio', 'b1');
+    expect(fromB1.has('d1')).toBe(true);
+    expect(fromB1.has('f1')).toBe(false);
+    expect(fromB1.has('d2')).toBe(false); // il pedone finirebbe in 1ª traversa
+    const cambio = withHand('4k3/8/8/8/3B4/8/8/4K3 w - - 0 1', ['cambio-di-colore']);
+    expect(pairChoices(cambio, 'cambio-di-colore', 'd5').get('d4')).toEqual({ type: 'squarePair', a: 'd4', b: 'd5' });
   });
 
   it('vietato stallo collaterale anche con le nuove abilità (Cannonata)', () => {

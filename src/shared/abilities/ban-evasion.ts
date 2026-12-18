@@ -32,7 +32,7 @@ const knightJumps = (square: number): number[] => {
 
 /**
  * Le sequenze [origine, intermedia, finale] valide: primo salto su casa libera, il secondo può catturare
- * ma mai la Donna, e il cavallo non può fermarsi su una casa da cui dà scacco al re avversario
+ * solo un pedone, e il cavallo non può fermarsi su una casa da cui dà scacco al re avversario
  * (niente matto/forchetta sul re diretta: serve ancora una mossa per concretizzare).
  */
 const doubleJumpsFrom = (board: Board, color: Color, origin: number): Array<[number, number, number]> => {
@@ -43,7 +43,7 @@ const doubleJumpsFrom = (board: Board, color: Color, origin: number): Array<[num
       const piece = board.get(final);
       if (piece?.color === color) continue;
       if (piece && isZenCorner(makeSquare(final))) continue;
-      if (piece?.role === 'queen') continue;
+      if (piece && piece.role !== 'pawn') continue;
       if (knightJumps(final).some((s) => board.get(s)?.role === 'king' && board.get(s)?.color !== color)) continue;
       out.push([origin, mid, final]);
     }
@@ -74,11 +74,11 @@ export const banEvasionPaths = (fen: string, color: Color): Array<[string, strin
   return out;
 };
 
-/** #13 Ban evasion (Vnder, Cavallo): il cavallo fa due salti nello stesso turno, cattura solo con il secondo (mai la Donna, mai con scacco). */
+/** #13 Ban evasion (Vnder, Cavallo): il cavallo fa due salti nello stesso turno, cattura solo un pedone con il secondo (mai con scacco). */
 export const banEvasion: AbilityModule = {
   id: 'ban-evasion',
   characterId: 'vnder',
-  text: 'Un tuo cavallo fa due salti nello stesso turno: il primo su casa libera, il secondo può catturare (non la Donna) ma non può dare scacco.',
+  text: 'Un tuo cavallo fa due salti nello stesso turno: il primo su casa libera, il secondo può catturare solo un pedone e non può dare scacco.',
 
   targets(ctx: AbilityQueryContext): string[] {
     const set = new Set<string>();

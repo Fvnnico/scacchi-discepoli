@@ -69,7 +69,7 @@ test('tutorial: colonna, Ban evasion, stallo collaterale e angoli ZEN', async ({
 
   // Ban evasion con la nuova regola: nel testo e nel gioco
   await expect(page.getByTestId('tutorial-title')).toHaveText('Il doppio salto: Ban evasion');
-  await expect(page.locator('.tut-text').nth(1)).toContainText('non può catturare la Donna e non può dare scacco');
+  await expect(page.locator('.tut-text').nth(1)).toContainText('il secondo salto cattura solo pedoni e non può dare scacco');
   await usaCarta(page, 'ban-evasion').click();
   await clickSquare(page, 'e4', 'white');
   await clickSquare(page, 'g5', 'white');

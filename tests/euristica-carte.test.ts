@@ -67,7 +67,7 @@ describe('euristica carte: azioni legali', () => {
 
 describe('euristica carte: bozza', () => {
   it('con rng fisso è deterministico e sceglie la carta più forte', () => {
-    expect(chooseDraftPick(ALL, [], [], () => 0.5)).toBe('ban-evasion');
+    expect(chooseDraftPick(ALL, [], [], () => 0.5)).toBe('purga-purga');
     expect(chooseDraftPick(ALL, [], [], () => 0.5)).toBe(chooseDraftPick(ALL, [], [], () => 0.5));
   });
 

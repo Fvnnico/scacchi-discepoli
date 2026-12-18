@@ -12,16 +12,21 @@ const orthogonal = (from: string, to: string): boolean => {
 const bishops = (ctx: AbilityQueryContext): string[] =>
   [...ctx.board.bishop.intersect(ctx.board[ctx.color])].map(makeSquare).filter((sq) => !isZenCorner(sq));
 
+/** Case ortogonali adiacenti libere o con un pezzo avversario catturabile (né re né donna). */
 const stepsFrom = (ctx: AbilityQueryContext, from: string): string[] =>
-  neighbors(from).filter((n) => orthogonal(from, n) && !isZenCorner(n) && !ctx.board.occupied.has(parseSquare(n)!));
+  neighbors(from).filter((n) => {
+    if (!orthogonal(from, n) || isZenCorner(n)) return false;
+    const piece = ctx.board.get(parseSquare(n)!);
+    return !piece || (piece.color !== ctx.color && piece.role !== 'king' && piece.role !== 'queen');
+  });
 
-/** Crista (Alfiere) — 2ª abilità. Cambio di colore: un tuo alfiere fa un passo ortogonale e passa al colore di case opposto. */
+/** Crista (Alfiere) — 2ª abilità. Cambio di colore: un tuo alfiere fa un passo ortogonale (anche catturando) e passa al colore di case opposto. */
 export const cambioDiColore: AbilityModule = {
   id: 'cambio-di-colore',
   characterId: 'crista',
-  text: 'Un tuo alfiere fa un passo in orizzontale o verticale su una casa libera: cambia così colore di case.',
+  text: 'Un tuo alfiere fa un passo in orizzontale o verticale, anche catturando (non re né donna): cambia così colore di case.',
 
-  /** Gli alfieri più le case libere dove possono andare (la prima scelta è l'alfiere, la seconda la casa). */
+  /** Gli alfieri più le case dove possono andare (la prima scelta è l'alfiere, la seconda la casa). */
   targets(ctx: AbilityQueryContext): string[] {
     const out = new Set<string>();
     for (const bishop of bishops(ctx)) {

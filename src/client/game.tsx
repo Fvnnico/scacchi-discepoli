@@ -5,6 +5,7 @@ import { banEvasionPaths } from '../shared/abilities/ban-evasion.ts';
 import { ABILITIES } from '../shared/abilities/index.ts';
 import { CHARACTERS } from '../shared/characters/index.ts';
 import { decodeAction, isEcoAbility, MAX_DRAWS_PER_PLAYER, type AbilityId, type AbilityPayload, type BaseAbilityId } from '../shared/discepoli-types.ts';
+import { pairChoices } from '../shared/discepoli.ts';
 import { EMOTE_COOLDOWN_MS, type EmoteId } from '../shared/emotes.ts';
 import { makePgn } from '../shared/pgn.ts';
 import type { DraftView, GameView } from '../shared/protocol.ts';
@@ -798,13 +799,14 @@ export const GamePage = ({ id }: { id: string }) => {
       };
     }
     if (kind === 'squarePair') {
+      const choices = abilityFirst ? pairChoices(position, abilityId, abilityFirst) : null;
       return {
         ...base,
-        squares: targets.filter((sq) => sq !== abilityFirst),
+        squares: choices ? [...choices.keys()] : targets,
         selected: abilityFirst ? [abilityFirst] : [],
         onPick: (sq) => {
-          if (!abilityFirst) setAbilityFirst(sq);
-          else inviaAbilita(abilityId, { type: 'squarePair', a: abilityFirst, b: sq });
+          if (!choices) setAbilityFirst(sq);
+          else inviaAbilita(abilityId, choices.get(sq)!);
         },
       };
     }
@@ -1641,24 +1643,22 @@ export const GamePage = ({ id }: { id: string }) => {
                     ) : ABILITY_PAYLOAD_KIND[abilityId] === 'squarePair' ? (
                       <div class="row">
                         <p class="hint">{abilityFirst ? `Prima casa: ${abilityFirst}. Scegli la seconda.` : 'Scegli la prima casa.'}</p>
-                        {position
-                          .abilityTargets(abilityId)
-                          .filter((square) => square !== abilityFirst)
-                          .map((square) => (
-                            <button
-                              class="ghost-button"
-                              type="button"
-                              onClick={() => {
-                                if (!abilityFirst) {
-                                  setAbilityFirst(square);
-                                  return;
-                                }
-                                inviaAbilita(abilityId, { type: 'squarePair', a: abilityFirst, b: square });
-                              }}
-                            >
-                              {square}
-                            </button>
-                          ))}
+                        {(abilityFirst
+                          ? [...pairChoices(position, abilityId, abilityFirst)].map(([square, payload]) => (
+                              <button class="ghost-button" type="button" onClick={() => inviaAbilita(abilityId, payload)}>
+                                {square}
+                              </button>
+                            ))
+                          : position.abilityTargets(abilityId).map((square) => (
+                              <button class="ghost-button" type="button" onClick={() => setAbilityFirst(square)}>
+                                {square}
+                              </button>
+                            )))}
+                        {abilityFirst ? (
+                          <button class="ghost-button" type="button" onClick={() => setAbilityFirst(null)}>
+                            Indietro
+                          </button>
+                        ) : null}
                         <button class="ghost-button" type="button" onClick={resetAbilita}>
                           Annulla
                         </button>

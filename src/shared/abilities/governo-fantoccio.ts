@@ -1,4 +1,4 @@
-import { makeSquare, parseSquare, squareRank } from 'chessops/util';
+import { makeSquare, parseSquare, squareFile, squareRank } from 'chessops/util';
 import { isZenCorner } from '../geometry.ts';
 import type { AbilityApplyContext, AbilityModule, AbilityQueryContext } from '../ability.ts';
 import type { AbilityPayload } from '../discepoli-types.ts';
@@ -15,11 +15,17 @@ const wouldMisplacePawn = (ctx: AbilityQueryContext, fromSquare: string, toSquar
   return destRank === 0 || destRank === 7;
 };
 
-/** #11 Il governo fantoccio è caduto (Living, alfiere): scambia due tuoi pezzi (non il re). */
+const withinTwo = (a: string, b: string): boolean => {
+  const x = parseSquare(a)!;
+  const y = parseSquare(b)!;
+  return Math.max(Math.abs(squareFile(x) - squareFile(y)), Math.abs(squareRank(x) - squareRank(y))) <= 2;
+};
+
+/** #11 Il governo fantoccio è caduto (Living, alfiere): scambia due tuoi pezzi vicini (non il re). */
 export const governoFantoccio: AbilityModule = {
   id: 'governo-fantoccio',
   characterId: 'living',
-  text: 'Scambia di posizione due tuoi pezzi a scelta (non il re).',
+  text: 'Scambia di posizione due tuoi pezzi (non il re) distanti al massimo 2 case.',
 
   targets(ctx: AbilityQueryContext): string[] {
     return ownSquares(ctx);
@@ -30,7 +36,7 @@ export const governoFantoccio: AbilityModule = {
     const { a, b } = payload;
     if (a === b) return false;
     const squares = ownSquares(ctx);
-    if (!squares.includes(a) || !squares.includes(b)) return false;
+    if (!squares.includes(a) || !squares.includes(b) || !withinTwo(a, b)) return false;
     if (wouldMisplacePawn(ctx, a, b) || wouldMisplacePawn(ctx, b, a)) return false;
     return true;
   },

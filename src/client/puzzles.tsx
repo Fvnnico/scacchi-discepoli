@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { banEvasionPaths } from '../shared/abilities/ban-evasion.ts';
 import { baseAbilityId, type AbilityId, type AbilityPayload, type Action } from '../shared/discepoli-types.ts';
+import { pairChoices } from '../shared/discepoli.ts';
 import { FILES } from '../shared/geometry.ts';
 import {
   PUZZLES,
@@ -239,14 +240,14 @@ export const PuzzlesPage = ({ initialMode = 'daily' }: Props) => {
       };
     }
     if (kind === 'squarePair') {
-      const all = position.abilityTargets!(activeAbility);
+      const choices = pickedFirst ? pairChoices(position, activeAbility, pickedFirst) : null;
       return {
-        squares: pickedFirst ? all.filter((s) => s !== pickedFirst) : all,
+        squares: choices ? [...choices.keys()] : position.abilityTargets!(activeAbility),
         selected: pickedFirst ? [pickedFirst] : [],
         arrows: [],
         onPick: (square) => {
-          if (!pickedFirst) setPickedFirst(square);
-          else attemptAction({ kind: 'ability', id: activeAbility, payload: { type: 'squarePair', a: pickedFirst, b: square } });
+          if (!choices) setPickedFirst(square);
+          else attemptAction({ kind: 'ability', id: activeAbility, payload: choices.get(square)! });
         },
         onCancel: resetTargeting,
       };

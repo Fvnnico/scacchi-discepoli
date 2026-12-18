@@ -85,27 +85,29 @@ describe('motore Discepoli', () => {
     expect(played.position.fen.startsWith('rnbqkbnr/pppppppp/8/8/8/PPP5/3PPPPP/RNBQKBNR')).toBe(true);
   });
 
-  it('Comunicato in maiuscolo retrocede i pedoni avversari e mostra l\'anteprima', () => {
+  it('Comunicato in maiuscolo: l\'alfiere elimina il primo pedone avversario sulla diagonale e mostra l\'anteprima', () => {
     const extra = initialExtraState();
     extra.abilities.white.chosen = ['comunicato-in-maiuscolo'];
     extra.abilities.white.hand = [...extra.abilities.white.chosen];
-    const position = discepoliFromFen('4k3/8/8/4p3/8/8/8/4K3 w - - 0 1', extra)!;
+    const position = discepoliFromFen('4k3/8/1p6/4p3/8/2B5/8/4K3 w - - 0 1', extra)!;
     expect(position.abilityPreview!()).toEqual({ 'comunicato-in-maiuscolo': 1 });
     const played = position.playAction!({ kind: 'ability', id: 'comunicato-in-maiuscolo', payload: { type: 'none' } })!;
-    expect(played.label).toBe('Comunicato in maiuscolo — 1 pedoni avversari retrocessi');
-    expect(played.position.fen.startsWith('4k3/8/4p3/8/8/8/8/4K3')).toBe(true);
+    expect(played.label).toBe('Comunicato in maiuscolo — 1 pedone eliminato');
+    expect(played.position.fen.startsWith('4k3/8/1p6/8/8/2B5/8/4K3')).toBe(true);
   });
 
-  it('Al patibolo esegue solo un pedone avversario adiacente a una torre, mai sugli angoli ZEN', () => {
+  it('Al patibolo esegue un pezzo avversario adiacente a una torre (non re né donna), mai sugli angoli ZEN', () => {
     const extra = initialExtraState();
     extra.abilities.white.chosen = ['al-patibolo'];
     extra.abilities.white.hand = [...extra.abilities.white.chosen];
-    const position = discepoliFromFen('4k3/8/8/8/8/8/p7/1R2K3 w - - 0 1', extra)!;
-    expect(position.abilityTargets!('al-patibolo')).toEqual(['a2']);
+    const position = discepoliFromFen('4k3/8/8/8/8/8/p1q5/1Rn1K3 w - - 0 1', extra)!;
+    expect(position.abilityTargets!('al-patibolo').sort()).toEqual(['a2', 'c1']);
     expect(position.playAction!({ kind: 'ability', id: 'al-patibolo', payload: { type: 'square', square: 'a1' } })).toBeNull();
-    const played = position.playAction!({ kind: 'ability', id: 'al-patibolo', payload: { type: 'square', square: 'a2' } })!;
-    expect(played.label).toBe('Al patibolo — pedone eseguito su a2');
-    expect(played.position.fen.startsWith('4k3/8/8/8/8/8/8/1R2K3')).toBe(true);
+    expect(position.playAction!({ kind: 'ability', id: 'al-patibolo', payload: { type: 'square', square: 'c2' } })).toBeNull();
+    const played = position.playAction!({ kind: 'ability', id: 'al-patibolo', payload: { type: 'square', square: 'c1' } })!;
+    expect(played.label).toBe('Al patibolo — pezzo eseguito su c1');
+    expect(played.position.fen.startsWith('4k3/8/8/8/8/8/p1q5/1R2K3')).toBe(true);
+    expect(played.position.extra!.capturedOwn.black).toEqual(['knight']);
   });
 
   it('Al patibolo è vietato se lascerebbe il nero senza mosse e senza scacco (stallo collaterale)', () => {
@@ -123,8 +125,20 @@ describe('motore Discepoli', () => {
     extra.abilities.white.hand = [...extra.abilities.white.chosen];
     const position = discepoliFromFen('4k3/8/8/4n3/4Q3/8/8/4K3 w - - 0 1', extra)!;
     const played = position.playAction!({ kind: 'ability', id: 'fuori-dai-piedi', payload: { type: 'none' } })!;
-    expect(played.label).toBe('Fuori dai piedi! — 1 pezzi avversari respinti');
+    expect(played.label).toBe('Fuori dai piedi! — 1 respinti, 0 eliminati');
     expect(played.position.fen.startsWith('4k3/8/4n3/8/4Q3/8/8/4K3')).toBe(true);
+  });
+
+  it('Fuori dai piedi! arriva a 2 case, elimina chi non può arretrare e si ferma sui pezzi propri', () => {
+    const extra = initialExtraState();
+    extra.abilities.white.chosen = ['fuori-dai-piedi'];
+    extra.abilities.white.hand = [...extra.abilities.white.chosen];
+    // d6 (2 case) arretra in d7; e5 non può arretrare (f6 occupata) e viene eliminato; b4 è coperto dal pedone bianco in c4.
+    const position = discepoliFromFen('4k3/8/3n1b2/4p3/1nPQ4/8/8/4K3 w - - 0 1', extra)!;
+    const played = position.playAction!({ kind: 'ability', id: 'fuori-dai-piedi', payload: { type: 'none' } })!;
+    expect(played.label).toBe('Fuori dai piedi! — 1 respinti, 1 eliminati');
+    expect(played.position.fen.startsWith('4k3/3n4/5b2/8/1nPQ4/8/8/4K3')).toBe(true);
+    expect(played.position.extra!.capturedOwn.black).toEqual(['pawn']);
   });
 
   it('Fuori dai piedi! è vietato se lascerebbe il nero senza mosse e senza scacco (stallo collaterale)', () => {
@@ -152,6 +166,11 @@ describe('motore Discepoli', () => {
     })!;
     expect(played.label).toBe('Il governo fantoccio è caduto — scambio b1 / c1');
     expect(played.position.fen.startsWith('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RBNQKBNR')).toBe(true);
+    const swap = (a: string, b: string) =>
+      position.playAction!({ kind: 'ability', id: 'governo-fantoccio', payload: { type: 'squarePair', a, b } });
+    expect(swap('b1', 'd1')).not.toBeNull();
+    expect(swap('b1', 'f1')).toBeNull();
+    expect(swap('b2', 'e2')).toBeNull();
   });
 
   it('Ronin fa rinascere un pezzo proprio catturato, mai la donna o il re', () => {
@@ -210,7 +229,7 @@ describe('motore Discepoli', () => {
     const extra = initialExtraState();
     extra.abilities.white.chosen = ['ban-evasion'];
     extra.abilities.white.hand = [...extra.abilities.white.chosen];
-    const position = discepoliFromFen('4k3/8/8/8/3n4/8/8/N3K3 w - - 0 1', extra)!;
+    const position = discepoliFromFen('4k3/8/8/8/3p4/8/8/N3K3 w - - 0 1', extra)!;
     expect(position.abilityTargets!('ban-evasion')).not.toContain('e1');
 
     const played = position.playAction!({
@@ -220,7 +239,7 @@ describe('motore Discepoli', () => {
     })!;
     expect(played.label).toBe('Ban evasion — doppio salto su d4');
     expect(played.position.fen.startsWith('4k3/8/8/8/3N4/8/8/4K3')).toBe(true);
-    expect(played.position.extra!.capturedOwn.black).toEqual(['knight']);
+    expect(played.position.extra!.capturedOwn.black).toEqual(['pawn']);
 
     expect(
       position.playAction!({
@@ -245,20 +264,17 @@ describe('motore Discepoli', () => {
     ).toBeNull();
   });
 
-  it('Ban evasion (nerf): il secondo salto non può catturare la Donna', () => {
+  it('Ban evasion (nerf): il secondo salto cattura solo pedoni', () => {
     const extra = initialExtraState();
     extra.abilities.white.chosen = ['ban-evasion'];
     extra.abilities.white.hand = [...extra.abilities.white.chosen];
-    const position = discepoliFromFen('4k3/8/8/8/3q4/8/8/N3K3 w - - 0 1', extra)!;
-    expect(banEvasionPaths(position.fen, 'white').some(([, , f]) => f === 'd4')).toBe(false);
-    expect(
-      position.playAction!({ kind: 'ability', id: 'ban-evasion', payload: { type: 'squares', squares: ['a1', 'b3', 'd4'] } }),
-    ).toBeNull();
-    // stesso schema con una torre: resta legale
-    const rook = discepoliFromFen('4k3/8/8/8/3r4/8/8/N3K3 w - - 0 1', extra)!;
-    expect(
-      rook.playAction!({ kind: 'ability', id: 'ban-evasion', payload: { type: 'squares', squares: ['a1', 'b3', 'd4'] } }),
-    ).not.toBeNull();
+    for (const piece of ['q', 'r', 'b', 'n']) {
+      const position = discepoliFromFen(`4k3/8/8/8/3${piece}4/8/8/N3K3 w - - 0 1`, extra)!;
+      expect(banEvasionPaths(position.fen, 'white').some(([, , f]) => f === 'd4')).toBe(false);
+      expect(
+        position.playAction!({ kind: 'ability', id: 'ban-evasion', payload: { type: 'squares', squares: ['a1', 'b3', 'd4'] } }),
+      ).toBeNull();
+    }
   });
 
   it('Ban evasion (nerf): il cavallo non può fermarsi su una casa che dà scacco', () => {
@@ -352,7 +368,7 @@ describe('motore Discepoli', () => {
   });
 
   it('banEvasionPaths restituisce terne [origine, intermedia, finale] valide', () => {
-    const paths = banEvasionPaths('4k3/8/8/8/3n4/8/8/N3K3 w - - 0 1', 'white');
+    const paths = banEvasionPaths('4k3/8/8/8/3p4/8/8/N3K3 w - - 0 1', 'white');
     expect(paths).toContainEqual(['a1', 'b3', 'd4']);
   });
 });

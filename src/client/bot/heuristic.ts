@@ -44,36 +44,6 @@ const PAYLOAD_KIND: Record<AbilityId, PayloadKind> = {
   'rivolta-eco': 'square',
 };
 
-/** Preferenza (alta = meglio) per la bozza: il bot prende prima le abilità che giudica più forti. */
-const DRAFT_WEIGHT: Record<AbilityId, number> = {
-  'al-patibolo': 9,
-  'ban-evasion': 8,
-  cannonata: 8,
-  'manda-la-mappa': 7,
-  degradazione: 7,
-  linciaggio: 7,
-  'raggio-di-pippo': 7,
-  'purga-purga': 6,
-  'fuori-dai-piedi': 6,
-  'elezioni-anticipate': 6,
-  'colpo-di-stato': 6,
-  'governo-fantoccio': 5,
-  'alt-account': 5,
-  'cambio-di-colore': 5,
-  'comunicato-in-maiuscolo': 4,
-  rivolta: 4,
-  'ricomincia-da-capo': 4,
-  ronin: 3,
-  'al-patibolo-eco': 5,
-  'manda-la-mappa-eco': 4,
-  'ban-evasion-eco': 4,
-  'fuori-dai-piedi-eco': 3,
-  'comunicato-in-maiuscolo-eco': 3,
-  'ronin-eco': 3,
-  'rivolta-eco': 3,
-  'governo-fantoccio-eco': 2,
-};
-
 export type Rng = () => number;
 
 const shuffle = <T,>(list: readonly T[], rng: Rng): T[] => {
@@ -104,6 +74,9 @@ export const legalUcis = (position: Position): string[] => {
 export const isEngineSafeFen = (fen: string): boolean => {
   const setup = parseFen(fen);
   if (setup.isErr) return false;
+  // Stockfish va in crash con più di 8 pedoni per colore (possibili con Ronin o Degradazione).
+  const { board } = setup.value;
+  if (board.pawn.intersect(board.white).size() > 8 || board.pawn.intersect(board.black).size() > 8) return false;
   return Chess.fromSetup(setup.value).isOk;
 };
 
@@ -266,11 +239,4 @@ const pickAbility = async (
     return { kind: 'ability', id: best.candidate.id, payload: best.candidate.payload };
   }
   return null;
-};
-
-/** Sceglie la carta da prendere in bozza: preferisce le più forti, con un po' di casualità. */
-export const pickDraftAbility = (available: readonly AbilityId[], rng: Rng = Math.random): AbilityId | null => {
-  if (available.length === 0) return null;
-  const scored = available.map((id) => ({ id, score: DRAFT_WEIGHT[id] + rng() * 3 }));
-  return scored.sort((a, b) => b.score - a.score)[0]!.id;
 };

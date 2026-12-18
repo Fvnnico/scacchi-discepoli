@@ -254,3 +254,24 @@ export const discepoliFromFen = (fen: string, extra?: DiscepoliExtraState): Posi
   if (chess.isErr) return null;
   return new DiscepoliPosition(chess.value, extra ?? initialExtraState());
 };
+
+/**
+ * Abilità a coppia di case, dopo la prima scelta: le seconde case che il motore accetta,
+ * con il payload nell'ordine valido (si può cliccare prima il pezzo o prima la destinazione).
+ */
+export const pairChoices = (position: Position, id: AbilityId, first: string): Map<string, AbilityPayload> => {
+  const out = new Map<string, AbilityPayload>();
+  for (const square of position.abilityTargets?.(id) ?? []) {
+    if (square === first) continue;
+    for (const payload of [
+      { type: 'squarePair', a: first, b: square },
+      { type: 'squarePair', a: square, b: first },
+    ] as const) {
+      if (position.playAction?.({ kind: 'ability', id, payload })) {
+        out.set(square, payload);
+        break;
+      }
+    }
+  }
+  return out;
+};
